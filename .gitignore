@@ -4,10 +4,14 @@
 # so you can safely push this workspace blueprint to GitHub!
 # ============================================================
 
-# Cloned external repositories (re-cloned via PROGRESS.md / scripts/setup.ps1)
-/career-ops/
-/freehire/
-/JobSpy/
+# career-ops, freehire and JobSpy are included (MIT, see each LICENSE).
+# Personal files inside career-ops must stay private:
+/career-ops/cv*.md
+/career-ops/config/profile.yml
+/career-ops/data/
+/career-ops/output/
+/career-ops/reports/
+/JobSpy/*.egg-info/
 
 # Local virtual environments & dependencies
 /.venv/
