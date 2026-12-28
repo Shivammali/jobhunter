@@ -1,0 +1,118 @@
+# Search Configuration Template (NO personal data — safe to share!)
+# Copy to ./config/search.yml and customize for your target roles and locations.
+
+sites:
+  - naukri
+  - linkedin
+  - indeed
+  - glassdoor
+  - bayt
+
+# Optional public Telegram broadcast channels with t.me/s/<channel> preview enabled
+# (For private channels or groups without /s/ preview, drop daily PDFs into ./data/telegram_pdfs/)
+telegram_channels: []
+
+# Lookback window in hours (168 = last 7 days; 24 = daily run)
+hours_old: 168
+
+# Results per (query, location) pair
+results_wanted: 25
+
+# Polite pause between scraper calls (seconds) to avoid rate limits (429/406)
+delay_between_queries_sec: 3.0
+
+locations:
+  - Pune
+  - Mumbai
+  - Hyderabad
+  - Bengaluru
+  - Remote
+
+# Optional international Visa-on-Arrival / remote-friendly queries
+freehire_queries:
+  - "QA Engineer India"
+  - "Automation QA Playwright Selenium"
+  - "Business Analyst Healthcare"
+
+# Jobs hidden from the ranking (listed in data/jobs_scored/latest_excluded.csv)
+filters:
+  india_only: true            # keeps India, plus remote roles that name no other place
+  max_required_years: 4       # applies only when the job title states a number
+  exclude_title_words: [senior, sr, lead, principal, staff, manager, head, director, architect, avp, vp]
+
+tracks:
+  qa:
+    cv_file: "cv.md"
+    include_remote: true
+    queries:
+      - "Manual QA Engineer"
+      - "Manual Tester API Postman"
+      - "Quality Analyst Functional Regression"
+      - "Software Test Engineer Manual"
+      - "QA Analyst SQL JIRA"
+    title_keywords:
+      - "manual"
+      - "qa"
+      - "quality analyst"
+      - "test engineer"
+      - "tester"
+      - "quality assurance"
+      - "functional tester"
+    must_have_keywords:
+      - "manual"
+      - "functional"
+      - "regression"
+      - "smoke"
+      - "sanity"
+      - "api"
+      - "postman"
+      - "sql"
+      - "jira"
+      - "test cases"
+      - "defect"
+    nice_to_have_keywords:
+      - "testrail"
+      - "salesforce"
+      - "healthcare"
+      - "banking"
+      - "agile"
+      - "scrum"
+      - "mobile"
+      - "database"
+      - "rest assured"
+      - "uat"
+
+  ba:
+    cv_file: "cv-ba.md"
+    include_remote: true
+    queries:
+      - "Business Analyst Healthcare"
+      - "Business Analyst Banking Fintech"
+      - "Junior Business Analyst"
+      - "Functional Business Analyst"
+      - "Product Analyst"
+    title_keywords:
+      - "business analyst"
+      - "functional analyst"
+      - "product analyst"
+      - "systems analyst"
+      - "business operations"
+    must_have_keywords:
+      - "requirement"
+      - "srs"
+      - "brd"
+      - "uat"
+      - "sql"
+      - "jira"
+      - "agile"
+      - "stakeholder"
+      - "gap analysis"
+      - "process"
+    nice_to_have_keywords:
+      - "healthcare"
+      - "banking"
+      - "fintech"
+      - "salesforce"
+      - "api"
+      - "postman"
+      - "excel"

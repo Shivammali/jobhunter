@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="popup.css" />
+<title>AI Job Search Autofill</title>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Job Search Autofill</h1>
+      <span id="sync-status" class="status">Offline cache</span>
+    </div>
+    <button id="btn-sync" class="btn sm ghost" title="Sync from http://127.0.0.1:8787">Sync</button>
+  </header>
+
+  <nav class="tabs">
+    <button data-tab="fill" class="active">Pre-fill</button>
+    <button data-tab="data">My Data</button>
+    <button data-tab="qa">Saved Q&amp;A</button>
+  </nav>
+
+  <!-- PRE-FILL TAB -->
+  <section id="tab-fill" class="pane">
+    <div class="row">
+      <label class="lbl-inline">Track:
+        <select id="track-sel">
+          <option value="qa">Manual QA</option>
+          <option value="ba">Business Analyst</option>
+        </select>
+      </label>
+      <button id="btn-fill" class="btn primary grow">Pre-fill This Page</button>
+    </div>
+
+    <div class="row">
+      <button id="btn-ai" class="btn success grow">Fill with Claude</button>
+    </div>
+    <div id="ai-report" class="report hidden"></div>
+
+    <div class="notice">
+      Safety lock: <strong>Never clicks Submit</strong> and skips Aadhaar, PAN, passport, bank, UAN, DOB, gender, caste &amp; bond checkboxes.
+    </div>
+
+    <div id="fill-report" class="report hidden"></div>
+
+    <div class="card">
+      <div class="card-title">Quick Copy (for tricky fields)</div>
+      <div class="chips" id="quick-chips"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Track This Tab in Portal</div>
+      <div class="row">
+        <button id="btn-mark-prep" class="btn sm">Preparing</button>
+        <button id="btn-mark-applied" class="btn sm success">I Submitted (Mark Applied)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- MY DATA TAB -->
+  <section id="tab-data" class="pane hidden">
+    <p class="hint">Synced from your local <code>profile.yml</code>. Edits saved here override locally &amp; sync back to your portal (<code>data/extension_profile.json</code>).</p>
+    <div id="fields-form" class="form-grid"></div>
+    <button id="btn-save-fields" class="btn primary full">Save Data &amp; Sync to Portal</button>
+  </section>
+
+  <!-- SAVED Q&A TAB -->
+  <section id="tab-qa" class="pane hidden">
+    <p class="hint">Add any recurring form question (e.g., <code>college</code>, <code>graduation year</code>, <code>why join</code>, <code>current ctc</code>). If a field matches the keyword, it fills automatically!</p>
+    <div class="row" style="margin-bottom:8px;">
+      <input id="qa-match" placeholder="Label keyword (e.g. graduation)" />
+      <input id="qa-answer" placeholder="Your answer" />
+      <button id="btn-add-qa" class="btn primary sm">Add</button>
+    </div>
+    <div id="qa-list"></div>
+  </section>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

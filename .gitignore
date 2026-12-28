@@ -1,0 +1,34 @@
+# ============================================================
+# AI Job Search — Privacy-Safe .gitignore
+# Protects personal data, resumes, credentials & cloned sub-repos
+# so you can safely push this workspace blueprint to GitHub!
+# ============================================================
+
+# Cloned external repositories (re-cloned via PROGRESS.md / scripts/setup.ps1)
+/career-ops/
+/freehire/
+/JobSpy/
+
+# Local virtual environments & dependencies
+/.venv/
+/node_modules/
+__pycache__/
+*.pyc
+*.pyo
+
+# PRIVATE CANDIDATE DATA — NEVER PUSH TO GITHUB
+/resume/
+/data/
+/config/search.yml
+/.browser-profile/
+*.session
+*.session-journal
+.env
+.env.*
+!.env.example
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log

@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Job Search — Local Portal</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --sidebar: #0f172a;
+    --sidebar-hover: #1e293b;
+    --accent: #2563eb;
+    --accent-soft: #dbeafe;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --green: #059669;
+    --amber: #d97706;
+    --red: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    min-height: 100vh;
+  }
+  aside {
+    width: 232px;
+    background: var(--sidebar);
+    color: #e2e8f0;
+    padding: 18px 12px;
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    flex-shrink: 0;
+  }
+  .brand { font-size: 16px; font-weight: 700; padding: 4px 10px 14px; border-bottom: 1px solid #1e293b; margin-bottom: 10px; }
+  .brand span { display: block; font-size: 11px; color: #94a3b8; font-weight: 400; margin-top: 2px; }
+  nav button {
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    color: #cbd5e1;
+    border: none;
+    padding: 10px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13.5px;
+    margin-bottom: 3px;
+    transition: background .15s;
+  }
+  nav button:hover { background: var(--sidebar-hover); color: #fff; }
+  nav button.active { background: var(--accent); color: #fff; font-weight: 600; }
+  .guardrail {
+    margin-top: auto;
+    font-size: 11px;
+    line-height: 1.45;
+    background: #1e293b;
+    padding: 10px;
+    border-radius: 8px;
+    color: #fde68a;
+  }
+  main { flex: 1; padding: 22px 26px; min-width: 0; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi .lbl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .btn {
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    padding: 7px 12px;
+    border-radius: 7px;
+    font-size: 12.5px;
+    cursor: pointer;
+    font-weight: 500;
+  }
+  .btn:hover { background: #f8fafc; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #1d4ed8; }
+  .btn.success { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn.sm { padding: 4px 8px; font-size: 11.5px; }
+  input, select, textarea {
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-family: inherit;
+    background: #fff;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 11px; text-transform: uppercase; color: var(--muted); letter-spacing: .4px; background: #f8fafc; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+  .b-high { background: #dcfce7; color: #166534; }
+  .b-mid { background: #fef3c7; color: #92400e; }
+  .b-low { background: #f1f5f9; color: #475569; }
+  .b-track { background: var(--accent-soft); color: #1e40af; }
+  .logs {
+    background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px;
+    font-family: Consolas, monospace; font-size: 11.5px; max-height: 220px; overflow-y: auto; white-space: pre-wrap;
+  }
+  .hidden { display: none !important; }
+  pre.doc {
+    background: #f8fafc; border: 1px solid var(--border); padding: 14px; border-radius: 8px;
+    white-space: pre-wrap; font-size: 12px; line-height: 1.5; max-height: 60vh; overflow-y: auto;
+  }
+  .dropzone {
+    border: 2px dashed #94a3b8; border-radius: 10px; padding: 22px; text-align: center;
+    color: var(--muted); background: #f8fafc; cursor: pointer;
+  }
+  .dropzone.drag { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .toast {
+    position: fixed; bottom: 18px; right: 18px; background: #0f172a; color: #fff;
+    padding: 10px 14px; border-radius: 8px; font-size: 12.5px; z-index: 99; box-shadow: 0 4px 16px rgba(0,0,0,.2);
+  }
+  .tab-pane { animation: fade .12s ease-in; }
+  @keyframes fade { from { opacity: .6; } to { opacity: 1; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">AI Job Search<span>Local Sync Portal</span></div>
+  <nav>
+    <button data-tab="overview" class="active">Dashboard</button>
+    <button data-tab="jobs">Jobs Explorer</button>
+    <button data-tab="telegram">Telegram PDFs</button>
+    <button data-tab="emails">Email Drafts</button>
+    <button data-tab="resumes">Resumes & CVs</button>
+    <button data-tab="progress">PROGRESS.md</button>
+    <button data-tab="sync">GitHub Sync</button>
+  </nav>
+  <div class="guardrail">
+    <strong>Human-in-the-Loop Active</strong><br/>
+    Forms pre-fill in a visible browser — <strong>only you click Submit</strong>.<br/>
+    Emails save as drafts — <strong>only you click Send</strong>.
+  </div>
+</aside>
+
+<main>
+  <!-- OVERVIEW -->
+  <section id="tab-overview" class="tab-pane">
+    <h1>Dashboard</h1>
+    <p class="sub">Unified control center for Naukri, LinkedIn, Telegram channels & PDFs, dual-CV scoring, and recruiter drafts.</p>
+    <div class="kpis" id="kpi-grid"></div>
+
+    <div class="card">
+      <h3 style="margin:0 0 4px;font-size:14px;">Job Site Logins</h3>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+        Click a site, sign in yourself in Chrome, then tick "done".
+        The login stays saved on this computer. To apply, open a job with <b>Apply</b> in Jobs Explorer, then use the extension in that window (puzzle icon, top right).
+      </div>
+      <div class="row" id="login-grid" style="flex-wrap:wrap;gap:8px;"></div>
+      <div style="font-size:11.5px;color:var(--muted);margin-top:8px;white-space:pre-line;" id="login-log"></div>
+    </div>
+
+    <div class="card">
+      <h3 style="margin:0 0 10px;font-size:14px;">Run Pipeline Actions</h3>
+      <div class="row">
+        <button class="btn primary" onclick="runTask('full_pipeline')">Run Full Daily Pipeline</button>
+        <button class="btn success" onclick="launchNaukriLogin()">Collect Naukri Jobs</button>
+        <button class="btn" onclick="runTask('scrape_boards')">Scrape JobSpy (5 Boards)</button>
+        <button class="btn" onclick="runTask('scrape_extra')">Scrape freehire + career-ops</button>
+        <button class="btn" onclick="runTask('scrape_telegram')">Scrape Public Telegram</button>
+        <button class="btn" onclick="runTask('parse_pdfs')">Parse Dropped PDFs</button>
+        <button class="btn" onclick="runTask('rescore')">Re-Score & Merge</button>
+        <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;">
+          <input type="checkbox" id="chk-freehire" /> Include extra API call
+        </label>
+        <label style="font-size:12px;color:var(--muted);display:flex;align-items:center;gap:4px;">
+          Hours: <input type="number" id="inp-hours" value="168" style="width:68px;" />
+        </label>
+      </div>
+      <div style="margin-top:12px;">
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:4px;" id="task-label">Idle</div>
+        <div class="logs" id="task-logs">Ready. Click any action above to run locally.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- JOBS -->
+  <section id="tab-jobs" class="tab-pane hidden">
+    <h1>Jobs Explorer</h1>
+    <p class="sub">Filter across all scraped sources, track application statuses, launch browser pre-fill, or draft recruiter emails.</p>
+    <div class="card row">
+      <input id="f-q" placeholder="Search title, company, skill..." style="flex:1;min-width:180px;" oninput="renderJobs()" />
+      <select id="f-track" onchange="renderJobs()">
+        <option value="">All Tracks</option>
+        <option value="qa">QA (Manual)</option>
+        <option value="ba">Business Analyst</option>
+      </select>
+      <select id="f-status" onchange="renderJobs()">
+        <option value="">All Statuses</option>
+        <option>New</option><option>Saved</option><option>Preparing</option>
+        <option>Applied</option><option>Interview</option><option>Rejected</option><option>Skip</option>
+      </select>
+      <select id="f-posted" onchange="renderJobs()">
+        <option value="">Posted: any time</option>
+        <option value="1">Last 24 hours (today or yesterday)</option>
+        <option value="3">Last 3 days</option>
+        <option value="7">Last 7 days</option>
+      </select>
+      <label style="font-size:12px;"><input type="checkbox" id="f-direct" onchange="renderJobs()" /> No-login forms only</label>
+      <label style="font-size:12px;">Min Score <input id="f-min" type="number" step="0.1" value="0" style="width:60px;" oninput="renderJobs()" /></label>
+      <button class="btn" onclick="loadJobs()">Refresh</button>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px;">
+        <b style="font-size:13px;">Sources</b>
+        <button class="btn sm" onclick="setAllSources(true)">Select all</button>
+        <button class="btn sm" onclick="setAllSources(false)">Clear all</button>
+        <span id="f-count" style="font-size:12px;color:var(--muted);"></span>
+      </div>
+      <div id="f-sources" style="display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;"></div>
+    </div>
+    <div class="card" style="overflow-x:auto;padding:0;">
+      <table>
+        <thead>
+          <tr>
+            <th>Score</th><th>Track</th><th>Role & Company</th><th>Location</th>
+            <th>Source</th><th>Status</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="jobs-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- TELEGRAM PDFs -->
+  <section id="tab-telegram" class="tab-pane hidden">
+    <h1>Telegram Daily PDFs</h1>
+    <p class="sub">Drop daily PDFs (e.g. from groups like <code>@qaidea</code>) here. They are saved to <code>./data/telegram_pdfs/</code> and parsed for apply links & recruiter emails.</p>
+    <div class="card">
+      <div class="dropzone" id="pdf-drop" onclick="document.getElementById('pdf-input').click()">
+        Drop PDF file(s) here or click to browse
+        <input type="file" id="pdf-input" accept=".pdf" multiple class="hidden" onchange="uploadFiles(this.files)" />
+      </div>
+      <div class="row" style="margin-top:12px;">
+        <button class="btn primary" onclick="runTask('parse_pdfs')">Parse New PDFs Now</button>
+        <button class="btn" onclick="runTask('scrape_telegram')">Fetch @manojsang Public Channel</button>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>PDF File</th><th>Size</th><th>Uploaded</th><th>Status</th></tr></thead>
+        <tbody id="pdfs-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- EMAIL DRAFTS -->
+  <section id="tab-emails" class="tab-pane hidden">
+    <h1>Recruiter Email Drafts (Draft-Only)</h1>
+    <p class="sub">Saved in <code>./data/email_drafts/</code> as <code>.md</code> + <code>.eml</code>. Nothing is ever sent automatically.</p>
+    <div class="card row">
+      <input id="em-to" placeholder="recruiter@company.com" style="min-width:200px;" />
+      <input id="em-company" placeholder="Company" />
+      <input id="em-role" placeholder="Role title" />
+      <select id="em-track"><option value="qa">QA (Manual)</option><option value="ba">Business Analyst</option></select>
+      <input id="em-url" placeholder="Posting URL (optional)" style="min-width:200px;" />
+      <button class="btn primary" onclick="createDraft()">Create Draft</button>
+    </div>
+    <div id="drafts-list"></div>
+  </section>
+
+  <!-- RESUMES -->
+  <section id="tab-resumes" class="tab-pane hidden">
+    <h1>Resumes & CVs</h1>
+    <p class="sub">View ATS PDFs, edit Markdown source CVs locally, and re-render crisp 1-page PDFs.</p>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:14px;">Generated ATS PDFs (<code>./resume/improved/</code>)</h3>
+      <div class="row" id="improved-pdfs"></div>
+      <h3 style="margin:14px 0 8px;font-size:14px;">Original PDFs (<code>./resume/</code>)</h3>
+      <div class="row" id="original-pdfs"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px;">
+        <select id="cv-select" onchange="showSelectedCv()">
+          <option value="cv.md">career-ops/cv.md (Manual QA Track)</option>
+          <option value="cv-ba.md">career-ops/cv-ba.md (Business Analyst Track)</option>
+        </select>
+        <button class="btn primary" onclick="saveCv()">Save Markdown</button>
+        <button class="btn success" onclick="renderCv()">Re-render ATS PDF</button>
+      </div>
+      <textarea id="cv-editor" style="width:100%;height:380px;font-family:Consolas,monospace;font-size:12px;"></textarea>
+    </div>
+  </section>
+
+  <!-- PROGRESS -->
+  <section id="tab-progress" class="tab-pane hidden">
+    <h1>PROGRESS.md (Shareable Blueprint)</h1>
+    <p class="sub">Zero-PII blueprint synced directly from <code>./PROGRESS.md</code>.</p>
+    <div class="card"><pre class="doc" id="progress-doc">Loading...</pre></div>
+  </section>
+
+  <!-- GITHUB SYNC -->
+  <section id="tab-sync" class="tab-pane hidden">
+    <h1>GitHub Sync & Privacy Check</h1>
+    <p class="sub">Push your scripts, portal UI, starter config, and zero-PII <code>PROGRESS.md</code> safely while keeping all resumes and personal data strictly local.</p>
+    <div class="card" id="git-box">Loading git status...</div>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:14px;">Recommended First-Time Push Commands</h3>
+      <pre class="doc">git init
+git add .gitignore PROGRESS.md config/search.example.yml scripts/ portal/ extension/ start_portal.ps1 start_portal.sh
+git status   # Verify NO resume/, data/, profile.yml, search.yml, or .browser-profile/ appears!
+git commit -m "Add local AI job search portal and scripts"
+git remote add origin https://github.com/&lt;your-username&gt;/&lt;your-repo&gt;.git
+git push -u origin main</pre>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+
+<script>
+let allJobs = [];
+let resumeData = { originals: [], improved: [], cvs: {} };
+let pollTimer = null;
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 3200);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+document.querySelectorAll('nav button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const tab = btn.dataset.tab;
+    document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
+    document.getElementById('tab-' + tab).classList.remove('hidden');
+    if (tab === 'jobs') loadJobs();
+    if (tab === 'telegram') loadPdfs();
+    if (tab === 'emails') loadDrafts();
+    if (tab === 'resumes') loadResumes();
+    if (tab === 'progress') loadProgress();
+    if (tab === 'sync') loadGit();
+  });
+});
+
+async function loadOverview() {
+  const d = await (await fetch('/api/overview')).json();
+  const c = d.status_counts || {};
+  document.getElementById('kpi-grid').innerHTML = [
+    ['Ranked Jobs', d.total_ranked],
+    ['Top Fits (>= 4.0)', d.top_matches],
+    ['Applied', c.Applied || 0],
+    ['Interviews', c.Interview || 0],
+    ['Email Drafts', d.draft_emails],
+    ['Telegram PDFs', d.telegram_pdfs],
+  ].map(([l, v]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  updateTaskUI(d.task);
+}
+
+function updateTaskUI(t) {
+  if (!t) return;
+  const lbl = document.getElementById('task-label');
+  const logs = document.getElementById('task-logs');
+  lbl.textContent = t.running ? `Running: ${t.name} (started ${t.started_at})` : (t.name ? `Last run: ${t.name} — exit ${t.exit_code} (${t.finished_at})` : 'Idle');
+  if (t.logs && t.logs.length) {
+    logs.textContent = t.logs.join('\n');
+    logs.scrollTop = logs.scrollHeight;
+  }
+  if (t.running && !pollTimer) {
+    pollTimer = setInterval(async () => {
+      const s = await (await fetch('/api/task/status')).json();
+      updateTaskUI(s);
+      if (!s.running) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+        loadOverview();
+        loadJobs();
+        loadPdfs();
+        toast(`Finished: ${s.name}`);
+      }
+    }, 1500);
+  }
+}
+
+async function runTask(action) {
+  const res = await fetch('/api/task/start', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({
+      action,
+      include_freehire: document.getElementById('chk-freehire').checked,
+      hours_old: Number(document.getElementById('inp-hours').value || 72),
+    }),
+  });
+  const d = await res.json();
+  if (!res.ok) { toast(d.error || d.message); return; }
+  toast(`Started: ${action}`);
+  const s = await (await fetch('/api/task/status')).json();
+  updateTaskUI(s);
+}
+
+// Unticked sources are remembered, so newly scraped sources start ticked.
+const hiddenSources = new Set();
+
+// 'freehire:naukri' and 'naukri' are one site; every 'telegram:<channel>' is Telegram.
+function siteOf(source) {
+  const s = String(source || 'unknown').replace(/^(freehire|career-ops):/, '');
+  return s.startsWith('telegram') ? 'telegram' : s;
+}
+
+function renderSourceFilter() {
+  const counts = {};
+  allJobs.forEach(j => { const s = siteOf(j.source); counts[s] = (counts[s] || 0) + 1; });
+  document.getElementById('f-sources').innerHTML = Object.keys(counts)
+    .sort((a, b) => counts[b] - counts[a] || a.localeCompare(b))
+    .map(s => `<label style="cursor:pointer;"><input type="checkbox" value="${esc(s)}" ${hiddenSources.has(s) ? '' : 'checked'} onchange="toggleSource(this.value, this.checked)"> ${esc(s)} (${counts[s]})</label>`)
+    .join('');
+}
+
+function toggleSource(site, on) {
+  on ? hiddenSources.delete(site) : hiddenSources.add(site);
+  renderJobs();
+}
+
+function setAllSources(on) {
+  document.querySelectorAll('#f-sources input').forEach(box => {
+    box.checked = on;
+    on ? hiddenSources.delete(box.value) : hiddenSources.add(box.value);
+  });
+  renderJobs();
+}
+
+async function loadJobs() {
+  const d = await (await fetch('/api/jobs')).json();
+  allJobs = d.jobs || [];
+  renderSourceFilter();
+  renderJobs();
+}
+
+function renderJobs() {
+  const q = document.getElementById('f-q').value.toLowerCase();
+  const track = document.getElementById('f-track').value;
+  const st = document.getElementById('f-status').value;
+  const minS = Number(document.getElementById('f-min').value || 0);
+
+  // Job boards give only the date, so "24 hours" means today or yesterday (local time).
+  const days = Number(document.getElementById('f-posted').value);
+  const since = days ? new Date(Date.now() - days * 864e5).toLocaleDateString('en-CA') : '';
+  const filtered = allJobs.filter(j => {
+    if (track && j.recommended_track !== track) return false;
+    if (hiddenSources.has(siteOf(j.source))) return false;
+    if (since && !(String(j.date_posted || '').slice(0, 10) >= since)) return false;
+    if (document.getElementById('f-direct').checked && !j.direct_form) return false;
+    if (st && j.status !== st) return false;
+    if (j.score < minS) return false;
+    if (q) {
+      const hay = `${j.title} ${j.company} ${j.location} ${j.matched_skills} ${j.emails}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  document.getElementById('f-count').textContent = `${filtered.length} of ${allJobs.length} jobs shown`;
+  const tb = document.getElementById('jobs-tbody');
+  if (!filtered.length) {
+    tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">No jobs match these filters yet. Run a scrape from Dashboard.</td></tr>';
+    return;
+  }
+  tb.innerHTML = filtered.map(j => {
+    const scCls = j.score >= 4.0 ? 'b-high' : (j.score >= 3.2 ? 'b-mid' : 'b-low');
+    const url = j.job_url || '';
+    const isHttp = url.startsWith('http');
+    const email = j.emails ? j.emails.split(',')[0].trim() : '';
+    const trackResume = j.recommended_track === 'ba' ? (resumeData.improved.find(x => /ba/i.test(x)) || '') : (resumeData.improved.find(x => /qa/i.test(x)) || '');
+    const resumePath = trackResume ? `resume/improved/${trackResume}` : '';
+    return `<tr>
+      <td><span class="badge ${scCls}">${j.score.toFixed(2)}</span></td>
+      <td><span class="badge b-track">${esc(j.recommended_track || 'qa')}</span></td>
+      <td><strong>${esc(j.title)}</strong><div style="color:var(--muted);font-size:11.5px;">${esc(j.company || '—')}${j.matched_skills ? ' · ' + esc(j.matched_skills.slice(0, 70)) : ''}</div></td>
+      <td>${esc(j.location || (j.is_remote === 'True' ? 'Remote' : '—'))}</td>
+      <td><code>${esc(j.source)}</code></td>
+      <td>
+        <select onchange='updateJob(${JSON.stringify(j._key)}, this.value)'>
+          ${['New','Saved','Preparing','Applied','Interview','Rejected','Skip'].map(o => `<option ${j.status===o?'selected':''}>${o}</option>`).join('')}
+        </select>
+      </td>
+      <td>
+        <div class="row" style="gap:4px;">
+          ${isHttp ? `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Open</a>` : ''}
+          ${isHttp ? `<button class="btn sm primary" onclick='openInBrowser({url: ${JSON.stringify(url).replace(/'/g, "\\u0027")}})'>Apply</button>` : ''}
+          ${isHttp && j.direct_form ? `<button class="btn sm success" data-url="${esc(url)}" data-track="${esc(j.recommended_track || 'qa')}" onclick="applyAndFill(this.dataset)">Apply &amp; Fill</button>` : ''}
+          ${email ? `<button class="btn sm" onclick='quickDraft(${JSON.stringify(email)}, ${JSON.stringify(j.company||"Company")}, ${JSON.stringify(j.title||"Role")}, ${JSON.stringify(j.recommended_track||"qa")}, ${JSON.stringify(url)})'>Draft Email</button>` : ''}
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+async function updateJob(key, status) {
+  await fetch('/api/job/update', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ key, status }),
+  });
+  const j = allJobs.find(x => x._key === key);
+  if (j) j.status = status;
+  toast(`Status -> ${status}`);
+}
+
+async function launchNaukriLogin() {
+  const res = await fetch('/api/naukri/login_collect', { method: 'POST' });
+  const d = await res.json();
+  toast(res.ok ? d.message : (d.error || 'Error'));
+}
+
+async function postJson(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  const d = await res.json();
+  toast(res.ok ? (d.message || 'Saved') : (d.error || 'Error'));
+}
+
+// The extension opens the employer's form and fills it. Nothing is submitted.
+async function applyAndFill({ url, track }) {
+  if (document.documentElement.dataset.aijsBridge) {
+    window.postMessage({ type: 'aijsOpenAndFill', url, track }, location.origin);
+    toast('Opening the form and filling it...');
+    return;
+  }
+  const d = await (await fetch('/api/apply_url?url=' + encodeURIComponent(url))).json();
+  await openInBrowser({ url: d.url });
+  toast('Extension not detected: the form was opened but not filled. Reload the extension, then this page.');
+}
+
+async function openInBrowser(body) {
+  toast('Opening in your browser...');
+  await postJson('/api/browser/open', body);
+  loadLogins();
+}
+
+async function confirmLogin(site, value) {
+  await postJson('/api/browser/confirm', { site, logged_in: value });
+  loadLogins();
+}
+
+async function loadLogins() {
+  const d = await (await fetch('/api/logins')).json();
+  document.getElementById('login-grid').innerHTML = d.sites.map(s => `
+    <div class="row" style="gap:4px;border:1px solid var(--muted);border-radius:8px;padding:6px 8px;">
+      <button class="btn sm ${s.logged_in ? 'success' : 'primary'}" onclick="openInBrowser({site: '${s.id}'})">${s.logged_in ? '&#10003; ' + esc(s.name) : 'Log in to ' + esc(s.name)}</button>
+      ${s.auto ? '' : `<label style="font-size:11.5px;color:var(--muted);"><input type="checkbox" ${s.logged_in ? 'checked' : ''} onchange="confirmLogin('${s.id}', this.checked)"> done</label>`}
+    </div>`).join('');
+  document.getElementById('login-log').textContent = d.log.join('\n');
+}
+
+async function quickDraft(to, company, role, track, url) {
+  const res = await fetch('/api/draft/create', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({ to, company, role, track, url }),
+  });
+  const d = await res.json();
+  toast(res.ok ? `Draft saved for ${to} (NOT sent)` : (d.error || 'Error'));
+}
+
+async function loadPdfs() {
+  const d = await (await fetch('/api/telegram_pdfs')).json();
+  const tb = document.getElementById('pdfs-tbody');
+  tb.innerHTML = (d.pdfs || []).length
+    ? d.pdfs.map(p => `<tr><td>${esc(p.name)}</td><td>${p.size_kb} KB</td><td>${esc(p.modified)}</td><td><span class="badge ${p.processed?'b-high':'b-mid'}">${p.processed?'Parsed':'Pending'}</span></td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:18px;">No Telegram PDFs uploaded yet.</td></tr>';
+}
+
+async function uploadFiles(files) {
+  for (const f of files) {
+    const res = await fetch('/api/telegram_pdf/upload?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+    if (res.ok) toast(`Uploaded ${f.name}`);
+  }
+  loadPdfs();
+}
+
+const dz = document.getElementById('pdf-drop');
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); uploadFiles(e.dataTransfer.files); });
+
+async function loadDrafts() {
+  const d = await (await fetch('/api/drafts')).json();
+  const box = document.getElementById('drafts-list');
+  box.innerHTML = (d.drafts || []).length
+    ? d.drafts.map(x => `<div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+          <div><strong>${esc(x.subject)}</strong><div style="font-size:12px;color:var(--muted);">To: <code>${esc(x.to)}</code> · ${esc(x.modified)}</div></div>
+          <div class="row">
+            ${x.eml_name ? `<a class="btn sm" href="/files/drafts/${encodeURIComponent(x.eml_name)}">Download .eml</a>` : ''}
+            <button class="btn sm" onclick='navigator.clipboard.writeText(${JSON.stringify(x.content)});toast("Copied draft!")'>Copy</button>
+          </div>
+        </div>
+        <pre class="doc" style="max-height:220px;">${esc(x.content)}</pre>
+      </div>`).join('')
+    : '<div class="card" style="color:var(--muted);">No email drafts yet. Click "Draft Email" on any job or use the form above.</div>';
+}
+
+async function createDraft() {
+  const body = {
+    to: document.getElementById('em-to').value.trim(),
+    company: document.getElementById('em-company').value.trim(),
+    role: document.getElementById('em-role').value.trim(),
+    track: document.getElementById('em-track').value,
+    url: document.getElementById('em-url').value.trim(),
+  };
+  const res = await fetch('/api/draft/create', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  const d = await res.json();
+  if (!res.ok) { toast(d.error || 'Error'); return; }
+  toast('Draft created (NOT sent)!');
+  loadDrafts();
+}
+
+async function loadResumes() {
+  resumeData = await (await fetch('/api/resumes')).json();
+  document.getElementById('improved-pdfs').innerHTML = (resumeData.improved || []).map(f => `<a class="btn primary" href="/files/improved/${encodeURIComponent(f)}" target="_blank">${esc(f)}</a>`).join('') || '<span style="color:var(--muted)">None yet</span>';
+  document.getElementById('original-pdfs').innerHTML = (resumeData.originals || []).map(f => `<a class="btn" href="/files/original/${encodeURIComponent(f)}" target="_blank">${esc(f)}</a>`).join('') || '<span style="color:var(--muted)">None</span>';
+  showSelectedCv();
+}
+
+function showSelectedCv() {
+  const name = document.getElementById('cv-select').value;
+  document.getElementById('cv-editor').value = (resumeData.cvs || {})[name] || '';
+}
+
+async function saveCv() {
+  const name = document.getElementById('cv-select').value;
+  const content = document.getElementById('cv-editor').value;
+  const res = await fetch('/api/cv/save', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name, content }) });
+  if (res.ok) { resumeData.cvs[name] = content; toast(`Saved ${name}`); }
+}
+
+async function renderCv() {
+  const name = document.getElementById('cv-select').value;
+  await saveCv();
+  const res = await fetch('/api/cv/render', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name }) });
+  const d = await res.json();
+  toast(res.ok ? 'Rendering ATS PDF...' : (d.error || d.message));
+  if (res.ok) {
+    const s = await (await fetch('/api/task/status')).json();
+    updateTaskUI(s);
+  }
+}
+
+async function loadProgress() {
+  const d = await (await fetch('/api/progress')).json();
+  document.getElementById('progress-doc').textContent = d.markdown || 'PROGRESS.md not found';
+}
+
+async function loadGit() {
+  const d = await (await fetch('/api/git')).json();
+  document.getElementById('git-box').innerHTML = `
+    <div><strong>.gitignore Privacy Shield:</strong> <span class="badge ${d.gitignore_ok?'b-high':'b-mid'}">${d.gitignore_ok?'PRESENT (protects resumes, data & profile)':'MISSING!'}</span></div>
+    <div style="margin-top:8px;"><strong>Git Repo:</strong> ${d.is_repo ? `Initialized (branch: <code>${esc(d.branch)}</code>)` : 'Not initialized yet'}</div>
+    ${d.remote ? `<div style="margin-top:6px;"><strong>Remote:</strong><pre class="doc">${esc(d.remote)}</pre></div>` : ''}
+    <div style="margin-top:8px;"><strong>Status:</strong><pre class="doc">${esc(d.status || 'Working tree clean')}</pre></div>
+  `;
+}
+
+// Initial load
+loadResumes().then(() => loadOverview());
+loadLogins();
+setInterval(() => {
+  if (!document.getElementById('tab-overview').classList.contains('hidden')) loadLogins();
+}, 4000);
+</script>
+</body>
+</html>
