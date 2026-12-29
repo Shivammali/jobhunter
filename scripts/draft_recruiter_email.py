@@ -23,6 +23,17 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 PROFILE_PATH = ROOT / "career-ops" / "config" / "profile.yml"
 DRAFTS_DIR = ROOT / "data" / "email_drafts"
+# Your own wording, kept out of git: qa.txt / ba.txt with {role} and {company}.
+TEMPLATES_DIR = ROOT / "data" / "email_templates"
+
+
+def from_template(track: str, role: str, company: str) -> str:
+    path = TEMPLATES_DIR / f"{track}.txt"
+    if not path.exists():
+        return ""
+    if company.strip().lower() in ("", "company"):
+        company = "your organization"
+    return path.read_text(encoding="utf-8-sig").replace("{role}", role).replace("{company}", company).strip() + "\n"
 
 
 def slugify(text: str) -> str:
@@ -79,6 +90,7 @@ Best regards,
 Phone: {phone}
 Email: {email}{sig_links}
 """
+    body = from_template(args.track, args.role, args.company) or body
 
     DRAFTS_DIR.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
@@ -90,7 +102,7 @@ Email: {email}{sig_links}
         f"- **To:** `{args.to}`\n"
         f"- **Subject:** {subject}\n"
         f"- **Track:** `{args.track}`\n"
-        f"- **Attach manually:** `{cv_hint}`\n\n"
+        f"- **Attach manually:** `{cv_hint}`\n{ref}\n"
         f"---\n\n{body}",
         encoding="utf-8",
     )

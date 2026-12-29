@@ -242,6 +242,7 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 37 | PDF job lists ("Company: / Job Title:" blocks) are read one job each; the same company, role and city in a later PDF stays one entry and keeps its status | Needs check | Tested with two real lists. Public Telegram channels do not give out PDFs: drop them on the Telegram PDFs page |
 | 38 | Open and Apply & Fill move the job to Applied at once, with Undo, instead of asking "Did you submit?" | Needs check | "All Statuses" filter removed, so applied jobs show only under Applied |
 | 39 | A browser reload keeps the tab, job filters and scroll position | Done | |
+| 40 | Email drafts use your own wording from `data/email_templates/qa.txt` or `ba.txt`, if present | Done | Without the file, the built-in text is used |
 
 ---
 
