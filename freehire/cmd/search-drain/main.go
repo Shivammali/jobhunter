@@ -15,6 +15,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -35,7 +36,13 @@ func main() {
 
 func run() int {
 	housekeeping := flag.Bool("cleanup", false, "delete queued entries no drain can take, then exit")
+	loadedAt := flag.Int64("loaded-at", -1, "SearchDB only: the searchdb_origin high_water read before a dump was taken and imported, "+
+		"for an index with no saved position (0 replays the whole log)")
 	flag.Parse()
+	if *loadedAt < -1 || (*loadedAt >= 0 && !search.SearchDBEnabled()) {
+		log.Print("config: -loaded-at takes a position of 0 or more and needs FREEHIRE_SEARCHDB=1")
+		return 1
+	}
 
 	ctx, cfg, pool, closePool, err := worker.Bootstrap(context.Background())
 	if err != nil {
@@ -57,7 +64,11 @@ func run() int {
 	}
 
 	dcfg := config.LoadSearchDrain()
-	client := search.NewClient(cfg.MeiliURL, cfg.MeiliKey)
+	client, rollback, err := drainClients(ctx, cfg.MeiliURL, cfg.MeiliKey)
+	if err != nil {
+		log.Printf("search-drain: %v", err)
+		return 1
+	}
 	q := db.New(pool)
 
 	facetd, err := newFacetd(db.New(pool))
@@ -66,9 +77,10 @@ func run() int {
 		return 1
 	}
 	store := newDBStore(pool)
+	removalStore := newDeletionStore(pool)
 	runner := searchdrain.Runner{
 		Store:   store,
-		Indexer: searchIndexer{client: client, q: q, mirror: facetd.mirror()},
+		Indexer: searchIndexer{client: client, q: q, mirror: facetd.mirror(), rollback: rollback},
 	}
 
 	opt := searchdrain.RunOptions{
@@ -77,15 +89,36 @@ func run() int {
 		MaxAttempts:  dcfg.MaxAttempts,
 		CallTimeout:  dcfg.CallTimeout,
 		MaxPerRun:    dcfg.MaxPerRun,
-		Stop:         func() bool { return worker.Paused(ctx, cfg.RedisURL, worker.SearchDrainJob) },
+		Stop: func() bool {
+			return (rollback != nil && rollback.failed) || worker.Paused(ctx, cfg.RedisURL, worker.SearchDrainJob)
+		},
 	}
 
 	// Alternate one wave of each queue so an indexing backlog cannot hold up
 	// removals. A short indexing wave ends its pass; removals are rechecked while
 	// an indexing backlog keeps this invocation running.
 	deletions := searchdrain.DeletionRunner{
-		Store:   newDeletionStore(pool),
-		Deleter: facetDeleter{client: client, q: db.New(pool), mirror: facetd.mirror()},
+		Store:   removalStore,
+		Deleter: facetDeleter{client: client, q: db.New(pool), mirror: facetd.mirror(), rollback: rollback},
+	}
+	if search.SearchDBEnabled() {
+		if opt.Stop() {
+			return 0
+		}
+		recovery, err := beginRecovery(ctx, pool, cfg.MeiliURL, cfg.MeiliKey, client, *loadedAt, opt)
+		if errors.Is(err, errDrainPaused) {
+			return 0
+		}
+		if err != nil {
+			log.Printf("search-drain: recovery: %v", err)
+			return 1
+		}
+		defer recovery.close()
+		if err := rollback.checkFacetQueue(ctx, newDBFacetdRetryStore(pool)); err != nil {
+			log.Printf("search-drain: %v", err)
+			return 1
+		}
+		store.recovery, removalStore.recovery = recovery, recovery
 	}
 	stats, del, err := searchdrain.Drain(ctx, runner, deletions, opt)
 	if err != nil {
@@ -93,7 +126,24 @@ func run() int {
 		return 1
 	}
 
-	facetd.retry(ctx, newDBFacetdRetryStore(pool), opt)
+	var checkpointErr error
+	if store.recovery != nil {
+		checkpointErr = store.recovery.finish(ctx)
+	}
+
+	if facetd.mirror() != nil {
+		facetd.retry(ctx, newDBFacetdRetryStore(pool), opt)
+	}
+	if checkpointErr != nil {
+		log.Printf("search-drain: checkpoint: %v", checkpointErr)
+	}
+	if rollback != nil && rollback.failed {
+		log.Print("search-drain: incomplete mirror, retry after lease expiry")
+		return 1
+	}
+	if checkpointErr != nil {
+		return 1
+	}
 
 	log.Printf("search-drain done: indexed=%d deleted=%d failed=%d dead_lettered=%d",
 		stats.Indexed, del.Deleted, stats.Failed+del.Failed, stats.DeadLettered+del.DeadLettered)
@@ -115,6 +165,9 @@ const defaultFacetdTimeout = 2 * time.Minute
 // newFacetd reads FACETD_URL and FACETD_WRITE_TIMEOUT. Unset URL: no facetd calls and no queue
 // writes.
 func newFacetd(q *db.Queries) (facetdSetup, error) {
+	if search.SearchDBEnabled() {
+		return facetdSetup{}, nil
+	}
 	url := os.Getenv("FACETD_URL")
 	if url == "" {
 		return facetdSetup{}, nil

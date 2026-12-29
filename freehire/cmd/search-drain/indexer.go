@@ -10,6 +10,7 @@ import (
 	"github.com/strelov1/freehire/internal/ingest/sources"
 	"github.com/strelov1/freehire/internal/job/jobview"
 	"github.com/strelov1/freehire/internal/platform/db"
+	"github.com/strelov1/freehire/internal/platform/pgerr"
 	"github.com/strelov1/freehire/internal/search/search"
 	"github.com/strelov1/freehire/internal/search/searchdrain"
 )
@@ -22,7 +23,8 @@ type searchIndexer struct {
 	client *search.Client
 	q      *db.Queries
 	// mirror copies each applied wave to facetd; nil when FACETD_URL is unset.
-	mirror *facetdMirror
+	mirror   *facetdMirror
+	rollback *rollbackWrites
 }
 
 // docBuilder turns persisted rows into search documents. The indexing wave and the facetd
@@ -50,6 +52,17 @@ func (ix searchIndexer) IndexBatch(ctx context.Context, jobs []db.Job) (searchdr
 	if err != nil {
 		return nil, err
 	}
+	return ix.writeJobs(ctx, docs, withheld)
+}
+
+func (ix searchIndexer) writeJobs(ctx context.Context, docs []search.JobDocument, withheld []int64) (searchdrain.Wait, error) {
+	w := search.FacetdWrite{Upserts: docs, Delete: withheld}
+	return ix.rollback.submit(ix.client, ix.mirror, w, func(client *search.Client) (searchdrain.Wait, error) {
+		return submitJobs(ctx, client, docs, withheld)
+	})
+}
+
+func submitJobs(ctx context.Context, client *search.Client, docs []search.JobDocument, withheld []int64) (searchdrain.Wait, error) {
 	// A withheld job may still have a document from before search withheld it. It is marked closed,
 	// because a deletion task costs minutes on this index whatever it is given. Not through
 	// search_delete_outbox: that queue treats an open canonical job as reopened and puts it
@@ -60,9 +73,9 @@ func (ix searchIndexer) IndexBatch(ctx context.Context, jobs []db.Job) (searchdr
 	// over the index. With the documents first, part one had a pass of its own, which cost the first
 	// wave of a run 18-24 minutes (2026-12-25). Refused marks do not hold the documents back: search
 	// gets them now, and the wave is retried whole.
-	hide := ix.client.Async()
+	hide := client.Async()
 	refused := hide.CloseJobs(ctx, withheld)
-	index := ix.client.Async()
+	index := client.Async()
 	if err := index.IndexJobs(ctx, docs); err != nil {
 		return nil, err
 	}
@@ -76,10 +89,18 @@ func (ix searchIndexer) IndexBatch(ctx context.Context, jobs []db.Job) (searchdr
 		if err := hide.Wait(ctx); err != nil {
 			return hideErr(err)
 		}
-		// After Meilisearch accepted the wave. A failure here is queued, never returned.
-		ix.mirror.Apply(ctx, search.FacetdWrite{Upserts: docs, Delete: withheld})
 		return nil
 	}, nil
+}
+
+// readErr leaves a wave to its lease after a failed read of rows its documents need. A damaged row
+// keeps back only the jobs that need it.
+func readErr(what string, err error) error {
+	skip := searchdrain.ErrSkipWave
+	if pgerr.IsDataCorrupted(err) {
+		skip = searchdrain.ErrSplitWave
+	}
+	return fmt.Errorf("%w: %s for wave: %w", skip, what, err)
 }
 
 func hideErr(err error) error {
@@ -141,8 +162,7 @@ func (b docBuilder) build(ctx context.Context, jobs []db.Job) ([]search.JobDocum
 			// OVERWRITES the widened values already indexed with the canon's own (see
 			// search.JobDocument.MergeClosureGeography). Skip the wave; the lease expires
 			// and a later run reads the geography again.
-			return nil, nil, fmt.Errorf("%w: duplicate-closure geography for wave: %v",
-				searchdrain.ErrSkipWave, err)
+			return nil, nil, readErr("duplicate-closure geography", err)
 		}
 		for _, r := range rows {
 			geo[r.OwnerID] = r
@@ -154,7 +174,7 @@ func (b docBuilder) build(ctx context.Context, jobs []db.Job) ([]search.JobDocum
 	// above, and the lease brings it back.
 	questions, err := applyform.QuestionCounts(ctx, ix.q, geoIDs)
 	if err != nil {
-		return nil, nil, fmt.Errorf("%w: apply-form question counts for wave: %v", searchdrain.ErrSkipWave, err)
+		return nil, nil, readErr("apply-form question counts", err)
 	}
 
 	// Which jobs a paid campaign serves right now. Same skip as above: a document built
@@ -200,9 +220,10 @@ func (b docBuilder) build(ctx context.Context, jobs []db.Job) ([]search.JobDocum
 // facetDeleter rechecks current state before changing index visibility. Missing
 // and private rows are removed; closed and duplicate rows retain their content.
 type facetDeleter struct {
-	client *search.Client
-	q      *db.Queries
-	mirror *facetdMirror // nil when FACETD_URL is unset
+	client   *search.Client
+	q        *db.Queries
+	mirror   *facetdMirror // nil when FACETD_URL is unset
+	rollback *rollbackWrites
 }
 
 func (d facetDeleter) DeleteBatch(ctx context.Context, jobIDs []int64) (searchdrain.Wait, error) {
@@ -223,7 +244,18 @@ func (d facetDeleter) DeleteBatch(ctx context.Context, jobIDs []int64) (searchdr
 			}
 		}
 	}
-	mark, remove := d.client.Async(), d.client.Async()
+	return d.writeRemovals(ctx, closed, duplicates, removed)
+}
+
+func (d facetDeleter) writeRemovals(ctx context.Context, closed, duplicates, removed []int64) (searchdrain.Wait, error) {
+	w := search.FacetdWrite{Close: closed, Duplicate: duplicates, Delete: removed}
+	return d.rollback.submit(d.client, d.mirror, w, func(client *search.Client) (searchdrain.Wait, error) {
+		return submitRemovals(ctx, client, closed, duplicates, removed)
+	})
+}
+
+func submitRemovals(ctx context.Context, client *search.Client, closed, duplicates, removed []int64) (searchdrain.Wait, error) {
+	mark, remove := client.Async(), client.Async()
 	if err := mark.CloseJobs(ctx, closed); err != nil {
 		return nil, markErr(err)
 	}
@@ -240,7 +272,6 @@ func (d facetDeleter) DeleteBatch(ctx context.Context, jobIDs []int64) (searchdr
 		if err := remove.Wait(ctx); err != nil {
 			return err
 		}
-		d.mirror.Apply(ctx, search.FacetdWrite{Close: closed, Duplicate: duplicates, Delete: removed})
 		return nil
 	}, nil
 }

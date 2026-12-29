@@ -54,10 +54,12 @@ var rawClient = &http.Client{Timeout: 30 * time.Second}
 // Client wraps the Meilisearch service scoped to the facet job index. url/key are kept
 // for the raw swap-indexes call the SDK cannot make (see swapIndexes).
 type Client struct {
-	manager meilisearch.ServiceManager
-	facet   meilisearch.IndexManager
-	url     string
-	key     string
+	confirmWrites bool
+	manager       meilisearch.ServiceManager
+	native        *nativeClient
+	facet         meilisearch.IndexManager
+	url           string
+	key           string
 	// embedURL is the TEI /embed endpoint for jobs and CVs. Defaults to embedderURL; it must
 	// serve the same e5 model.
 	embedURL string
@@ -102,19 +104,38 @@ func WithEmbedConcurrency(n int) Option {
 
 // NewClient connects to Meilisearch at url with key; no I/O happens until the first
 // request. Embedding defaults to embedderURL with no auth and concurrency 1; the
-// WithEmbed* options override it, keeping this package env-free.
+// WithEmbed* options override it. With FREEHIRE_SEARCHDB=1 and FREEHIRE_NATIVE_ADDR
+// set, searches use the binary listener. Index management and writes stay on HTTP.
 func NewClient(url, key string, opts ...Option) *Client {
+	return newClient(url, key, false, opts...)
+}
+
+// newConfirmedWriter is an HTTP-only jobs writer for the dual-write drain.
+// Never follow redirects with either the API key or a wave of documents.
+func newConfirmedWriter(url, key string) *Client {
+	return newClient(url, key, true)
+}
+
+func newClient(url, key string, confirm bool, opts ...Option) *Client {
+	httpClient := newEngineHTTPClient()
+	if confirm {
+		httpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	}
 	// Keep retries in idempotentRetryTransport, which retries bodyless requests.
 	// A failed POST surfaces its status for the caller to retry or requeue.
-	m := meilisearch.New(url, meilisearch.WithAPIKey(key), meilisearch.WithCustomClient(newEngineHTTPClient()), meilisearch.DisableRetries(),
+	m := meilisearch.New(url, meilisearch.WithAPIKey(key), meilisearch.WithCustomClient(httpClient), meilisearch.DisableRetries(),
 		meilisearch.WithCustomJsonMarshaler(json.Marshal), meilisearch.WithCustomJsonUnmarshaler(json.Unmarshal))
 	c := &Client{
 		manager:          m,
+		confirmWrites:    confirm,
 		facet:            m.Index(facetIndexUID),
 		url:              url,
 		key:              key,
 		embedURL:         embedderURL,
 		embedConcurrency: 1,
+	}
+	if !confirm {
+		c.native = newNativeClient(key)
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -159,9 +180,9 @@ func (c *Client) ensure(ctx context.Context, idx meilisearch.IndexManager, uid, 
 		return fmt.Errorf("search: update facet search on %s: %w", uid, err)
 	}
 	return errors.Join(
-		c.awaitTask(ctx, idx, reset.TaskUID),
-		c.awaitTask(ctx, idx, st.TaskUID),
-		c.awaitTask(ctx, idx, fs.TaskUID),
+		c.awaitIndexTask(ctx, idx, reset.TaskUID, uid),
+		c.awaitIndexTask(ctx, idx, st.TaskUID, uid),
+		c.awaitIndexTask(ctx, idx, fs.TaskUID, uid),
 	)
 }
 
@@ -179,6 +200,9 @@ func (c *Client) createIndex(ctx context.Context, idx meilisearch.IndexManager, 
 	if err != nil {
 		return fmt.Errorf("search: await create index: %w", err)
 	}
+	if c.confirmWrites && !indexReceipt(created, create.TaskUID, uid, "index_already_exists") {
+		return fmt.Errorf("search: creation of %s not confirmed", uid)
+	}
 	if created.Status == meilisearch.TaskStatusFailed && created.Error.Code != "index_already_exists" {
 		return fmt.Errorf("search: create index failed: %s", created.Error.Message)
 	}
@@ -195,6 +219,9 @@ func (c *Client) dropIndex(ctx context.Context, uid string) error {
 	t, err := c.manager.WaitForTask(ctx, task.TaskUID, taskPollInterval)
 	if err != nil {
 		return fmt.Errorf("search: await delete index %s: %w", uid, err)
+	}
+	if c.confirmWrites && !indexReceipt(t, task.TaskUID, uid, "index_not_found") {
+		return fmt.Errorf("search: deletion of %s not confirmed", uid)
 	}
 	if t.Status == meilisearch.TaskStatusFailed && t.Error.Code != "index_not_found" {
 		return fmt.Errorf("search: delete index %s failed: %s", uid, t.Error.Message)
@@ -460,7 +487,7 @@ func (c *Client) searchJobs(ctx context.Context, p SearchParams) (SearchResult, 
 	alts := []Alternative{{Text: literalSearchText(p.Query)}}
 	if !p.LiteralQuery {
 		var err error
-		alts, err = ParseQuery(p.Query)
+		alts, err = parseJobQuery(p.Query, p.Prefix)
 		if err != nil {
 			return SearchResult{}, err
 		}
@@ -479,13 +506,22 @@ func (c *Client) searchJobs(ctx context.Context, p SearchParams) (SearchResult, 
 		if alts[0].Fields != nil {
 			p.QFields = alts[0].Fields
 		}
-		resp, err := c.facet.Search(ctx, p.Query, buildSearchRequest(p))
+		req := buildSearchRequest(p)
+		if c.native != nil {
+			req.Query = p.Query
+			return c.native.jobHits(ctx, nativeJobs, req)
+		}
+		resp, err := c.facet.Search(ctx, p.Query, req)
 		if err != nil {
 			return SearchResult{}, queryErr(ctx, "search: query", err)
 		}
 		hits, total = resp.Hits, resp.EstimatedTotalHits
 	} else {
-		resp, err := c.manager.MultiSearch(ctx, buildFederatedSearch(p, alts))
+		req := buildFederatedSearch(p, alts)
+		if c.native != nil {
+			return c.native.jobHits(ctx, nativeMulti, req)
+		}
+		resp, err := c.manager.MultiSearch(ctx, req)
 		if err != nil {
 			return SearchResult{}, queryErr(ctx, "search: federated query", err)
 		}
@@ -506,7 +542,18 @@ func CurrentEmbedderModel() string { return embedderModel }
 // awaitTask blocks until a Meilisearch task settles and reports a failed task as
 // an error.
 func (c *Client) awaitTask(ctx context.Context, idx meilisearch.IndexManager, taskUID int64) error {
+	return c.awaitIndexTask(ctx, idx, taskUID, facetIndexUID)
+}
+
+func (c *Client) awaitIndexTask(ctx context.Context, idx meilisearch.IndexManager, taskUID int64, index string) error {
 	t, err := idx.WaitForTask(ctx, taskUID, taskPollInterval)
+	if c.confirmWrites && (err != nil || t == nil || taskUID <= 0 || t.UID != taskUID || t.IndexUID != index || t.Status != meilisearch.TaskStatusSucceeded) {
+		// Preserve the run budget signal without logging the engine response.
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			return fmt.Errorf("search: %s task %d not confirmed: %w", index, taskUID, ctx.Err())
+		}
+		return fmt.Errorf("search: %s task %d not confirmed", index, taskUID)
+	}
 	if err != nil {
 		return fmt.Errorf("search: await task %d: %w", taskUID, err)
 	}
@@ -520,6 +567,9 @@ func (c *Client) awaitTask(ctx context.Context, idx meilisearch.IndexManager, ta
 // index, e.g. swap-indexes) by polling the global task endpoint.
 func (c *Client) awaitManagerTask(ctx context.Context, taskUID int64) error {
 	t, err := c.manager.WaitForTask(ctx, taskUID, taskPollInterval)
+	if c.confirmWrites && (taskUID <= 0 || err != nil || t == nil || t.UID != taskUID || t.Status != meilisearch.TaskStatusSucceeded) {
+		return fmt.Errorf("search: swap task %d not confirmed", taskUID)
+	}
 	if err != nil {
 		return fmt.Errorf("search: await task %d: %w", taskUID, err)
 	}
