@@ -25,7 +25,9 @@ check('Other websites cannot call the portal', (await fetch(`${PORTAL}/api/ai_fi
 const me = (await json('/api/profile')).fields; // expected values come from your own profile
 const jobs = (await json('/api/jobs')).jobs;
 check('Ranked jobs present', jobs.length > 0, `${jobs.length}`);
-const direct = jobs.filter((j) => j.direct_form);
+const DONE = ['Applied', 'Interview', 'Rejected', 'Skip']; // hidden by the default "To do" filter
+const todo = jobs.filter((j) => !DONE.includes(j.status));
+const direct = todo.filter((j) => j.direct_form);
 check('Jobs with a no-login form marked', direct.length > 0, `${direct.length}`);
 const fh = direct.find((j) => j.job_url.includes('freehire.me'));
 if (fh) { const u = (await json(`/api/apply_url?url=${encodeURIComponent(fh.job_url)}`)).url; check('freehire link resolves to the employer page', Boolean(u) && !u.includes('freehire.me/'), u.slice(0, 70)); }
@@ -39,15 +41,15 @@ await page.goto(PORTAL);
 await page.locator('[data-tab="jobs"]').first().click();
 await page.waitForSelector('#f-sources input');
 const rows = () => page.evaluate(() => [...document.querySelectorAll('#jobs-tbody tr')].filter((r) => r.cells.length > 1).length);
-check('All jobs shown by default', (await rows()) === jobs.length);
+check('All unfinished jobs shown by default', (await rows()) === todo.length);
 await page.getByRole('button', { name: 'Clear all' }).click();
 check('Source filter: Clear all', (await rows()) === 0);
 await page.locator('#f-sources input[value="naukri"]').check();
-check('Source filter: one source', (await rows()) === jobs.filter((j) => j.source.endsWith('naukri')).length, `${await rows()} naukri`);
+check('Source filter: one source', (await rows()) === todo.filter((j) => j.source.endsWith('naukri')).length, `${await rows()} naukri`);
 await page.getByRole('button', { name: 'Select all' }).click();
 for (const days of [1, 3, 7]) {
   const since = new Date(Date.now() - days * 864e5).toLocaleDateString('en-CA');
-  const want = jobs.filter((j) => String(j.date_posted).slice(0, 10) >= since && j.date_posted).length;
+  const want = todo.filter((j) => String(j.date_posted).slice(0, 10) >= since && j.date_posted).length;
   await page.selectOption('#f-posted', String(days));
   check(`Posted filter: last ${days === 1 ? '24 hours' : `${days} days`}`, (await rows()) === want, `${want} jobs since ${since}`);
 }

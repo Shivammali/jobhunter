@@ -40,6 +40,8 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["answers
                          "warnings": {"type": "array", "items": {"type": "string"}}}}
 
 JOBS: dict[str, dict] = {}
+UNKNOWN_LOCK = threading.Lock()
+QUESTION_RE = re.compile(r"^- (.+?) Answer:(.*)$")
 
 
 def claude_exe() -> str | None:
@@ -96,15 +98,42 @@ def checked(result: dict, fields: list[dict]) -> dict:
     return {"answers": answers, "unknown": unknown, "warnings": warnings[:12]}
 
 
+def list_questions() -> list[dict]:
+    """Every "- question Answer: ..." line in data/unknown_values.md."""
+    section, out = "", []
+    for line in read(UNKNOWN_MD).splitlines():
+        if line.startswith("## "):
+            section = line[3:].strip()
+        elif m := QUESTION_RE.match(line):
+            out.append({"section": section, "question": m[1], "answer": m[2].strip()})
+    return out
+
+
+def save_answer(section: str, question: str, answer: str) -> bool:
+    """Write one answer into its line; every other line stays as it is."""
+    with UNKNOWN_LOCK:
+        lines, current = read(UNKNOWN_MD).splitlines(), ""
+        for i, line in enumerate(lines):
+            if line.startswith("## "):
+                current = line[3:].strip()
+            m = QUESTION_RE.match(line)
+            if m and current == section and m[1] == question:
+                lines[i] = f"- {question} Answer: {' '.join(answer.split())}".rstrip()
+                UNKNOWN_MD.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                return True
+    return False
+
+
 def record_unknown(questions: list[str], company: str) -> None:
     """Add questions not already listed to data/unknown_values.md."""
-    text = read(UNKNOWN_MD) or "# Values we don't know yet\n"
-    have = text.lower()
-    new = [q for q in dict.fromkeys(questions) if q and q.lower() not in have]
-    if new:
-        heading = f"\n## Asked by {company} ({date.today()})\n"
-        UNKNOWN_MD.parent.mkdir(parents=True, exist_ok=True)
-        UNKNOWN_MD.write_text(text + heading + "".join(f"- {q} Answer:\n" for q in new), encoding="utf-8")
+    with UNKNOWN_LOCK:
+        text = read(UNKNOWN_MD) or "# Values we don't know yet\n"
+        have = text.lower()
+        new = [q for q in dict.fromkeys(questions) if q and q.lower() not in have]
+        if new:
+            heading = f"\n## Asked by {company} ({date.today()})\n"
+            UNKNOWN_MD.parent.mkdir(parents=True, exist_ok=True)
+            UNKNOWN_MD.write_text(text + heading + "".join(f"- {q} Answer:\n" for q in new), encoding="utf-8")
 
 
 def start(data: dict, profile: dict) -> str:

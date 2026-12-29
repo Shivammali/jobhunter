@@ -1,7 +1,7 @@
 # AI Job Search — Portable Blueprint & Progress Tracker
 
-> **Last updated:** 2026-12-28
-> **Shareable Single-File Guide:** Send this single `PROGRESS.md` file (along with `./scripts/` and `./config/search.example.yml` if sharing the repo) to a friend, or open it with an AI coding agent in an empty folder. It contains everything needed to clone the exact repositories, install prerequisites, recreate every script, and run the full workflow locally.
+> **Last updated:** 2026-12-29
+> **To set this up on another computer:** get the **whole folder** (not this file alone), then double-click `SETUP.bat` (Windows). This file records how the system works and what has been built. It is not enough to rebuild the code.
 > **Privacy Rule:** NEVER put personal data (names, CV contents, phone, email, CTC, API keys, cookies, browser sessions, or Telegram sessions) inside this file. All personal data lives strictly in local-only files (`./resume/`, `./career-ops/cv.md`, `./career-ops/cv-ba.md`, `./career-ops/config/profile.yml`, `./data/`, `./.browser-profile/`).
 > **Golden Rule (Non-Negotiable):** Strictly **human-in-the-loop**. Forms are pre-filled automatically and recruiter emails are drafted automatically — **only the human clicks Submit or Send**. No script or agent may ever auto-submit an application or auto-send an email.
 
@@ -9,13 +9,11 @@
 
 ## 0. Instructions for an AI Agent Opening This File
 
-If a user hands you this `PROGRESS.md` in a fresh or partial workspace:
 1. Enforce the **Golden Rule**: never auto-submit applications, never auto-send emails, never fill Aadhaar/PAN/passport/bank/UAN/DOB/gender/marital status/caste/bond checkboxes.
-2. Check installed tools (Section 2). Do not install global tools without confirming with the user first.
-3. Clone any missing repositories from Section 3 (optionally pinning tested commit SHAs).
-4. Create the directory layout from Section 4 and install dependencies from Section 5.
-5. Ask the user for **their own** CV(s), target roles/locations, notice period/CTC, and Telegram PDF source (Section 6). Never assume or reuse another person's data.
-6. Keep Section 8 updated whenever custom scripts or setup change.
+2. All code is in this folder, including `career-ops`, `freehire` and `JobSpy`. **Do not clone them again and do not recreate scripts.** If `scripts/`, `portal/` or `extension/` is missing, ask the user to get the whole folder.
+3. To install, run `SETUP.bat` (Section 5) and fix whatever it reports as `FAIL`. `SETUP.bat -CheckOnly` checks without installing.
+4. Ask the user for **their own** CV(s), target roles/locations, notice period/CTC, and Telegram PDF source (Section 6). Never assume or reuse another person's data.
+5. Keep Section 8 updated whenever custom scripts or setup change.
 
 ---
 
@@ -33,45 +31,35 @@ Build a **local, private** job-search and application-prep pipeline supporting *
 
 ---
 
-## 2. Prerequisites & Tool Status
+## 2. What Gets Installed
 
-| Tool | Minimum Version | Why It Is Needed | Reference Machine (2026-12-28) |
-| --- | --- | --- | --- |
-| `git` | Any modern | Clone the 3 repositories | `2.51.0.windows.1` (OK) |
-| `node` | `^22.19.0 \|\| >=23.4.0` | `career-ops`, Playwright PDF & autofill | `v22.20.0` (OK) |
-| `npm` | Bundled with Node | Install `career-ops` dependencies | `10.9.3` (OK) |
-| `uv` | Latest | Manages Python 3.12 venv + `JobSpy` | `0.14.0` (Installed via `winget`) |
-| `python` | `>= 3.10` (inside `.venv`) | `JobSpy` + PDF parsing + scoring + drafts | `3.12.16` in `./.venv` (OK) |
-| `docker` | Optional | Only if self-hosting `freehire` | `28.5.1` (OK) |
+`SETUP.bat` installs whatever is missing. Nothing here needs to be installed by hand.
 
-### Installing Missing Prerequisites
-- **Windows (PowerShell):** `winget install --id astral-sh.uv -e --accept-package-agreements --accept-source-agreements`
-- **macOS / Linux (Bash):** `curl -LsSf https://astral-sh.uv.install.sh | sh` (or `https://astral.sh/uv/install.sh`)
-- **Node.js 22 LTS:** https://nodejs.org/
+| Tool | Version | Why It Is Needed |
+| --- | --- | --- |
+| Node.js (with `npm`) | `^22.19.0 \|\| >=23.4.0` | `career-ops`, Playwright PDF & autofill |
+| `uv` | Latest | Creates the Python environment |
+| Python | `3.12` (inside `./.venv`) | `JobSpy`, PDF parsing, scoring, drafts, portal |
+| Python libraries | `JobSpy`, `pypdf`, `pdfplumber`, `pyyaml`, `requests`, `beautifulsoup4`, `pandas` | Scraping and parsing |
+| Playwright Chromium | Set by `career-ops/package-lock.json` | PDFs and automated browser |
+| Claude Code | Latest | **Fill with Claude** (needs the user's own Claude sign-in) |
+| `git` | Any modern | Updates and the portal's Git Sync tab |
+
+`docker` is optional, only for self-hosting `freehire`. Chrome, Edge or Brave is needed for the extension.
+
+If Windows has no `winget`, install **App Installer** from the Microsoft Store first.
 
 ---
 
-## 3. Repositories to Clone (Exact Setup)
+## 3. Included Projects
 
-**Windows (PowerShell):**
-```powershell
-git clone https://github.com/career-ops-hq/career-ops.git
-git clone https://github.com/strelov1/freehire.git
-git clone https://github.com/speedyapply/JobSpy.git
-```
+Already in this repository (MIT, see each `LICENSE`). No separate clone is needed.
 
-**macOS / Linux (Bash):**
-```bash
-git clone https://github.com/career-ops-hq/career-ops.git
-git clone https://github.com/strelov1/freehire.git
-git clone https://github.com/speedyapply/JobSpy.git
-```
-
-| Folder | Repo URL | Tested Commit | Exact Role & Key Files |
+| Folder | Upstream | Included Commit | Role |
 | --- | --- | --- | --- |
-| `./career-ops` | https://github.com/career-ops-hq/career-ops | `ecee65706` | Core hub: A–H scoring, tailored ATS PDFs, tracker, `linkedin-import.mjs`, `providers/telegram-channel.mjs`, India providers, **India/Naukri modes** (`modes/in/apply.md`, `modes/hi/naukri.md`), `prepare-application.mjs` (never POSTs). |
-| `./freehire` | https://github.com/strelov1/freehire | `189f83b98` | Go Naukri adapter (`internal/ingest/sources/naukri.go` + `providers/naukri.md` residential-IP notes) + Chrome/Firefox autofill extension (`extension/lib/easyApply.ts` — explicitly never clicks `Submit`, `formFill.ts`). Public API works with no key. |
-| `./JobSpy` | https://github.com/speedyapply/JobSpy | `7a0daee` | Python scraper for **Naukri** (`jobspy/naukri/`) and **LinkedIn** (`jobspy/linkedin/`). **Verified live 2026-12-28** returning real Naukri + LinkedIn listings. |
+| `./career-ops` | https://github.com/career-ops-hq/career-ops | `ecee65706` | Scoring, tailored ATS PDFs, tracker, `linkedin-import.mjs`, India providers and India/Naukri modes, `prepare-application.mjs` (never POSTs) |
+| `./freehire` | https://github.com/strelov1/freehire | `189f83b98` | Go Naukri adapter and reference autofill extension. Public API works with no key |
+| `./JobSpy` | https://github.com/speedyapply/JobSpy | `7a0daee` | Python scraper for Naukri, LinkedIn and other boards |
 
 ---
 
@@ -79,8 +67,11 @@ git clone https://github.com/speedyapply/JobSpy.git
 
 ```text
 <workspace-root>/
-├── .gitignore                   # Privacy shield — blocks resume/, data/, profile.yml, search.yml, cloned repos
-├── PROGRESS.md                  # This shareable blueprint (ZERO personal data!)
+├── .gitignore                   # Privacy shield — blocks resume/, data/, profile.yml, search.yml
+├── PROGRESS.md                  # How it works + build status (ZERO personal data!)
+├── README.md                    # Short setup steps for a new computer
+├── SETUP.bat                    # Double-click: install + check everything (Windows)
+├── START.bat                    # Double-click: open the portal (Windows)
 ├── start_portal.ps1             # One-command launcher for the Local Web Portal (Windows)
 ├── start_portal.sh              # One-command launcher for the Local Web Portal (macOS / Linux)
 ├── portal/
@@ -93,9 +84,10 @@ git clone https://github.com/speedyapply/JobSpy.git
 │   └── README.md                # 30-second install & usage guide
 ├── config/
 │   ├── search.example.yml       # Shareable search template (Manual QA + BA tracks, locations, keywords)
-│   └── search.yml               # [LOCAL] Copy of search.example.yml tuned for your search
+│   ├── search.yml               # [LOCAL] Copy of search.example.yml tuned for your search
+│   └── profile.template.yml     # Blank profile, copied to career-ops/config/profile.yml
 ├── scripts/
-│   ├── setup.ps1 / setup.sh     # One-command bootstrap: clones 3 repos + installs deps + creates folders
+│   ├── setup.ps1 / setup.sh     # Installer (.ps1 is what SETUP.bat runs; .sh is the older macOS/Linux one)
 │   ├── scrape_jobs.py           # Runs JobSpy (naukri, linkedin, indeed, glassdoor, bayt) -> data/jobs_raw/
 │   ├── job_browser.mjs          # Shared visible browser for logins + applying (never clicks Submit)
 │   ├── naukri_login_collect.mjs # Persistent-login Naukri collector (Recommended + fresh search; read-only!)
@@ -107,12 +99,12 @@ git clone https://github.com/speedyapply/JobSpy.git
 │   ├── render_cv_pdf.mjs        # Renders clean 1-page ATS PDFs from Markdown CVs
 │   ├── autofill_assist.mjs      # Headed Chromium form pre-filler (stops before Submit!)
 │   ├── run_all.ps1 / run_all.sh # One-command daily pipeline runner
-├── career-ops/                  # Cloned repo (npm install + Playwright Chromium)
+├── career-ops/                  # Included project (npm install + Playwright Chromium)
 │   ├── cv.md                    # [LOCAL ONLY] Track 1 CV in Markdown (e.g. Manual QA)
 │   ├── cv-ba.md                 # [LOCAL ONLY] Track 2 CV in Markdown (e.g. Business Analyst)
 │   └── config/profile.yml       # [LOCAL ONLY] Candidate profile & India form defaults
-├── freehire/                    # Cloned repo (reference / optional Docker self-host)
-├── JobSpy/                      # Cloned repo (editable install inside ./.venv)
+├── freehire/                    # Included project (reference / optional Docker self-host)
+├── JobSpy/                      # Included project (editable install inside ./.venv)
 ├── resume/                      # [LOCAL ONLY] Original resumes & ./resume/improved/ PDFs
 ├── data/                        # [LOCAL ONLY] Runtime outputs & tracker.json (never share!)
 │   ├── telegram_pdfs/           # Drop daily Telegram PDFs here (or drag-drop in Portal!)
@@ -124,30 +116,30 @@ git clone https://github.com/speedyapply/JobSpy.git
 
 ---
 
-## 5. Dependency Installation Commands
+## 5. Installation
 
-```powershell
-# 1) Create local directories
-New-Item -ItemType Directory -Force -Path config, scripts, data\telegram_pdfs, data\jobs_raw, data\jobs_scored, data\email_drafts, resume\improved | Out-Null
+**Windows 10/11:** double-click `SETUP.bat`. It is safe to run again.
 
-# 2) Node + Playwright Chromium (inside career-ops)
-Set-Location career-ops
-npm install
-Set-Location ..
+1. Installs what is missing (Section 2). Say Yes if Windows asks for permission.
+2. Rebuilds `./.venv` if it was copied from another computer.
+3. Creates the local folders and blank starter files without overwriting anything.
+4. Checks Node.js, the Python libraries, the automation browser, the portal and Claude Code by running them. Each shows `PASS` or `FAIL`.
+5. Lists what only the user can do, and offers a daily 8:45 AM search.
 
-# 3) Python 3.12 venv + JobSpy + PDF & YAML libraries
-uv venv .venv --python 3.12
-uv pip install --python .venv\Scripts\python.exe -e ./JobSpy pypdf pdfplumber pyyaml
-```
-*(On macOS/Linux replace `.venv\Scripts\python.exe` with `.venv/bin/python`.)*
+The log is saved to `data\setup.log`.
+
+**macOS / Linux:** `scripts/setup.sh` is the older script. It has not been updated or tested with these changes, does not install Node.js, and copies a sample profile that must be replaced.
 
 ---
 
 ## 6. Personal Onboarding Checklist (Keep Local — Never Write Here!)
 
-- [ ] Copy `config/search.example.yml` → `config/search.yml` and adjust target titles, cities, and `hours_old`.
-- [ ] Copy `career-ops/config/profile.example.yml` → `career-ops/config/profile.yml` and add your details (name, email, phone, location, LinkedIn, GitHub, notice period, CTC — leave CTC empty if you prefer answering per application).
-- [ ] Place original resume PDFs in `./resume/` and create clean Markdown CV(s) at `./career-ops/cv.md` (and optional second track `./career-ops/cv-ba.md`).
+- [ ] Adjust target titles, cities and `hours_old` in `config/search.yml` (SETUP creates it).
+- [ ] Add your details to `career-ops/config/profile.yml` (SETUP creates it blank; leave CTC empty to answer per application).
+- [ ] Put PDF resumes in `./resume/improved/` with `QA` or `BA` in the file name, e.g. `My_QA_Resume.pdf`. Without this the resume is not attached.
+- [ ] Sign in to Claude Code once (run `claude` in a terminal).
+- [ ] Load the `extension` folder in `chrome://extensions` (Developer mode → Load unpacked).
+- [ ] Create clean Markdown CV(s) at `./career-ops/cv.md` (and optional second track `./career-ops/cv-ba.md`).
 - [ ] **Truthfulness check:** Never add unverified tools/skills (e.g., Selenium/Playwright) to a CV unless you actually have real experience/projects.
 - [ ] **International / Visa note:** Visa on Arrival (VoA) for Indian citizens usually allows tourist/short visits, *not* legal work authorization. Verify work-permit sponsorship or remote-from-India status per posting.
 - [ ] **Daily Telegram PDF:** Drop each day's PDF into `./data/telegram_pdfs/` (or share the channel details to automate downloading).
@@ -158,6 +150,7 @@ uv pip install --python .venv\Scripts\python.exe -e ./JobSpy pypdf pdfplumber py
 ## 7. Daily Usage Commands
 
 ### Launch the Local Web Portal (Recommended — Everything in One UI)
+Double-click `START.bat`, or:
 ```powershell
 # Windows
 .\start_portal.ps1
@@ -227,13 +220,16 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 17 | Authenticated Naukri Recommended Jobs (`naukri_login_collect.mjs`) | Ready | Click **Naukri Login & Collect** in the portal to sign in once & merge |
 | 18 | Ranking cleanup in `score_and_merge.py` + `filters:` in `config/search*.yml` | Done | Merges cross-board duplicates; hides non-India and senior titles (listed in `data/jobs_scored/latest_excluded.csv`). Same raw data: 2,174 → 1,788 unique → 620 ranked, 115 at `>=4.0` (replaces the counts in row 16) |
 | 19 | Extension 1.1.0: forms embedded from another domain (e.g. Ceipal), city/state matching, resume auto-attach | Done | Needs all-sites permission: reload the extension in `chrome://extensions`. Tested on a live Ceipal form with dummy data, nothing submitted. Captcha, terms and Submit stay manual |
-
 | 20 | Extension 1.1.1 + resume via `/api/resume_data` (download managers such as IDM intercept plain PDF requests) | Done | No longer puts candidate details in employer/school/reference fields; fills dial-code-only phone boxes and deeply nested labels (Zoho). Dummy-data test on live forms, nothing submitted. Sites that block automated browsers (Naukri, Indeed, Glassdoor, Foundit, Instahyre, Bayt, Workday) and login-only forms (LinkedIn) still need a manual check |
 | 21 | Job Site Logins card in the portal + shared Job Browser (`scripts/job_browser.mjs`: saved logins, extension preloaded) | Done | 12 sites. Sign in by hand once; **Apply** in Jobs Explorer opens the job there. Sign-in is auto-detected for Naukri and LinkedIn, ticked by hand for the rest. Logged-in pages not yet verified |
-| 22 | Portal login and **Apply** buttons open in the user's own Chrome (replaces the Job Browser for these, see row 21) | Done | Logins are ticked by hand. **Collect Naukri Jobs** works only if the Job Browser already holds a Naukri login |
+| 22 | Portal login and **Apply** buttons open in the user's own Chrome (replaces the Job Browser for these, see row 21) | Done | Logins are ticked by hand. The job **Apply** button was removed on 2026-12-29; use **Open** or **Apply & Fill**. **Collect Naukri Jobs** works only if the Job Browser already holds a Naukri login |
 | 23 | Extension 1.1.2: help text no longer swaps first/last name; Zoho mobile box; resume goes into every resume upload box. Offline fill test on 20 employer forms | Done | Nothing submitted. Reload the extension in `chrome://extensions`. Unanswered fields are listed in `data/unknown_values.md` (local only) |
 | 24 | Extension 1.2.0 **Fill with Claude** (`extension/ai.js`, `background.js`, `portal/ai_fill.py`): Claude answers and checks form fields from the local profile, CV and `data/unknown_values.md` | Done | Needs the portal running and Claude Code signed in; no API key. Sends candidate details to Anthropic. Never submits; skips personal fields and checkboxes. Tested offline on a Zoho form and a dummy form |
 | 25 | Extension 1.3.0 **Apply & Fill** button (no-login forms), **Posted** date filter, `scripts/daily_run.ps1` as Windows task `AI Job Search Daily` (8:45 AM), `scripts/test_all.mjs` | Done | 43/43 checks passed with `--live`. First scheduled-task run succeeded. Never submits |
+| 26 | **Open in Gmail** draft with resume attached (extension 1.4.1) | Needs check | Tested on a mock compose window only, not real Gmail. Reload the extension in `chrome://extensions`. Never sends |
+| 27 | One-click Windows installer: `SETUP.bat`, rewritten `scripts/setup.ps1`, `START.bat`, `README.md`, blank profile template | Done | All checks passed on a fresh copy of the project on the reference PC. Steps that install Node.js, `uv` and Claude Code have not run on a clean computer |
+| 28 | Portal **Apply Today** queue (top matches, newest first; I applied / Skip / Later / Undo), "Did you submit?" question after opening a job, **Saved Questions** form for `data/unknown_values.md`, posting dates and "may be closed" (over 30 days), finished jobs hidden by default | Done | Browser-tested on a copy of the data. Restart the portal to use it. Never submits |
+| 29 | Portal fixes: buttons work when a job has an apostrophe; look-alike websites can no longer read the profile | Done | Found by testing every tab |
 
 ---
 
@@ -241,13 +237,13 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 
 ```powershell
 git init
-git add .gitignore PROGRESS.md config/search.example.yml scripts/ portal/ extension/ start_portal.ps1 start_portal.sh
+git add -A             # .gitignore keeps personal files out
 git status   # Confirm NO resume/, data/, profile.yml, search.yml, or .browser-profile/ is staged!
 git commit -m "Add local AI job search portal and scripts"
 git remote add origin https://github.com/<your-username>/<your-repo>.git
 git push -u origin main
 ```
-When your friend clones your repo, they simply run `.\scripts\setup.ps1` (Windows) or `./scripts/setup.sh` (macOS/Linux), add **their own** CV/profile, and launch `.\start_portal.ps1`.
+When your friend gets your repo, they double-click `SETUP.bat`, add **their own** CV/profile, then double-click `START.bat`. Commit and push first, or they get the older version.
 
 ---
 
@@ -262,3 +258,7 @@ When your friend clones your repo, they simply run `.\scripts\setup.ps1` (Window
 - Reviewed candidate's two local resumes, built clean local-only `cv.md` (QA) and `cv-ba.md` (BA) + `config/profile.yml`, and exported clean **1-page ATS PDFs** (zero fabricated skills; flagged unverified skill/title/date gaps for confirmation).
 - Built all portable, zero-PII glue scripts in `./scripts/` (`scrape_jobs.py`, `parse_telegram_pdf.py`, `score_and_merge.py`, `draft_recruiter_email.py`, `render_cv_pdf.mjs`, `autofill_assist.mjs`, `run_all.ps1`, `run_all.sh`) + `config/search.example.yml`.
 - Kept `PROGRESS.md` **100% free of personal data** so it remains safe to share with a friend.
+
+### 2026-12-29
+- A friend's setup failed: the old script did not install Node.js or detect failed installs, and this file described cloning and recreating code. Replaced with `SETUP.bat` and updated Sections 0, 2, 3, 5 and 9.
+- Changed the Gmail attachment to press Gmail's attach button, after it reported "NOT attached".

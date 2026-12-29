@@ -1,0 +1,23 @@
+# Your details. SETUP copies this to career-ops/config/profile.yml (stays on your computer).
+# Leave anything blank that you prefer to answer yourself.
+candidate:
+  full_name: ""
+  email: ""
+  phone: ""
+  location: ""          # e.g. "Pune, Maharashtra, India"
+  linkedin: ""
+  github: ""
+  portfolio_url: ""
+  years_of_experience: ""
+  notice_period: ""
+location:
+  city: ""
+  country: "India"
+  preferred_cities: []
+  authorized_in: ["India"]
+  needs_sponsorship: false
+compensation:
+  current_ctc: ""
+  target_range: ""
+india_form_defaults:
+  open_to_relocation: false

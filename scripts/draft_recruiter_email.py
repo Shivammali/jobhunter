@@ -101,6 +101,11 @@ Email: {email}{sig_links}
         msg["From"] = email
     msg["Subject"] = subject
     msg.set_content(body)
+    msg["X-Unsent"] = "1"  # mail apps open the .eml as an editable draft
+    for pdf in sorted((ROOT / "resume" / "improved").glob("*.pdf")):
+        if re.search(rf"(^|[_ -]){args.track}([_ .-])", pdf.name, re.I):
+            msg.add_attachment(pdf.read_bytes(), maintype="application", subtype="pdf", filename=pdf.name)
+            break
     eml_path = base.with_suffix(".eml")
     eml_path.write_bytes(msg.as_bytes())
 

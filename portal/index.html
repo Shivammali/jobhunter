@@ -133,6 +133,8 @@
   <div class="brand">AI Job Search<span>Local Sync Portal</span></div>
   <nav>
     <button data-tab="overview" class="active">Dashboard</button>
+    <button data-tab="apply">Apply Today</button>
+    <button data-tab="questions">Saved Questions</button>
     <button data-tab="jobs">Jobs Explorer</button>
     <button data-tab="telegram">Telegram PDFs</button>
     <button data-tab="emails">Email Drafts</button>
@@ -148,6 +150,35 @@
 </aside>
 
 <main>
+  <div class="card row hidden" id="submitted-bar" style="border-color:var(--accent);background:var(--accent-soft);"></div>
+
+  <!-- APPLY TODAY -->
+  <section id="tab-apply" class="tab-pane hidden">
+    <h1>Apply Today</h1>
+    <p class="sub">Your best matches (score 4 or higher), newest first, one at a time. You always click Submit yourself.</p>
+    <div class="row" style="margin-bottom:12px;">
+      <select id="q-track" onchange="renderQueue()">
+        <option value="">All Tracks</option>
+        <option value="qa">QA (Manual)</option>
+        <option value="ba">Business Analyst</option>
+      </select>
+      <span id="q-count" style="font-size:12.5px;color:var(--muted);"></span>
+      <span id="q-undo" style="font-size:12.5px;"></span>
+    </div>
+    <div class="card" id="q-card"></div>
+  </section>
+
+  <!-- SAVED QUESTIONS -->
+  <section id="tab-questions" class="tab-pane hidden">
+    <h1>Saved Questions</h1>
+    <p class="sub">Questions from job forms that Claude could not answer from your CV. Answers are saved on this computer and used on later forms. Leave blank anything you prefer to fill by hand.</p>
+    <div class="row" style="margin-bottom:12px;">
+      <label style="font-size:12.5px;"><input type="checkbox" id="qs-all" onchange="renderQuestions()" /> Show answered too</label>
+      <span id="qs-count" style="font-size:12.5px;color:var(--muted);"></span>
+    </div>
+    <div id="qs-list"></div>
+  </section>
+
   <!-- OVERVIEW -->
   <section id="tab-overview" class="tab-pane">
     <h1>Dashboard</h1>
@@ -158,7 +189,7 @@
       <h3 style="margin:0 0 4px;font-size:14px;">Job Site Logins</h3>
       <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
         Click a site, sign in yourself in Chrome, then tick "done".
-        The login stays saved on this computer. To apply, open a job with <b>Apply</b> in Jobs Explorer, then use the extension in that window (puzzle icon, top right).
+        The login stays saved on this computer. To apply, click <b>Open</b> on a job in Jobs Explorer, then use the extension on that page (puzzle icon, top right).
       </div>
       <div class="row" id="login-grid" style="flex-wrap:wrap;gap:8px;"></div>
       <div style="font-size:11.5px;color:var(--muted);margin-top:8px;white-space:pre-line;" id="login-log"></div>
@@ -200,6 +231,7 @@
         <option value="ba">Business Analyst</option>
       </select>
       <select id="f-status" onchange="renderJobs()">
+        <option value="todo">To do (hides finished)</option>
         <option value="">All Statuses</option>
         <option>New</option><option>Saved</option><option>Preparing</option>
         <option>Applied</option><option>Interview</option><option>Rejected</option><option>Skip</option>
@@ -209,6 +241,10 @@
         <option value="1">Last 24 hours (today or yesterday)</option>
         <option value="3">Last 3 days</option>
         <option value="7">Last 7 days</option>
+      </select>
+      <select id="f-sort" onchange="renderJobs()">
+        <option value="score">Best score first</option>
+        <option value="date">Newest first</option>
       </select>
       <label style="font-size:12px;"><input type="checkbox" id="f-direct" onchange="renderJobs()" /> No-login forms only</label>
       <label style="font-size:12px;">Min Score <input id="f-min" type="number" step="0.1" value="0" style="width:60px;" oninput="renderJobs()" /></label>
@@ -228,7 +264,7 @@
         <thead>
           <tr>
             <th>Score</th><th>Track</th><th>Role & Company</th><th>Location</th>
-            <th>Source</th><th>Status</th><th>Actions</th>
+            <th>Posted</th><th>Source</th><th>Status</th><th>Actions</th>
           </tr>
         </thead>
         <tbody id="jobs-tbody"></tbody>
@@ -338,6 +374,9 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+// A value for use inside an onclick attribute. Without esc, an apostrophe ends the attribute early.
+const arg = (v) => esc(JSON.stringify(v));
+
 document.querySelectorAll('nav button').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
@@ -345,6 +384,9 @@ document.querySelectorAll('nav button').forEach(btn => {
     const tab = btn.dataset.tab;
     document.querySelectorAll('.tab-pane').forEach(p => p.classList.add('hidden'));
     document.getElementById('tab-' + tab).classList.remove('hidden');
+    if (tab === 'overview') loadOverview();
+    if (tab === 'apply') loadJobs();
+    if (tab === 'questions') loadQuestions();
     if (tab === 'jobs') loadJobs();
     if (tab === 'telegram') loadPdfs();
     if (tab === 'emails') loadDrafts();
@@ -446,6 +488,134 @@ async function loadJobs() {
   allJobs = d.jobs || [];
   renderSourceFilter();
   renderJobs();
+  renderQueue();
+}
+
+// ---- Shared by the queue and the job list
+const DONE = ['Applied', 'Interview', 'Rejected', 'Skip'];
+const postedDay = (j) => String(j.date_posted || '').slice(0, 10);
+const newestFirst = (a, b) => postedDay(b).localeCompare(postedDay(a)) || b.score - a.score;
+
+function daysOld(j) {
+  const t = new Date(`${postedDay(j)}T00:00`).getTime();
+  return Number.isNaN(t) ? null : Math.max(0, Math.round((new Date().setHours(0, 0, 0, 0) - t) / 864e5));
+}
+
+function postedText(j) {
+  const d = daysOld(j);
+  if (d === null) return 'Date unknown';
+  const when = d === 0 ? 'Today' : d === 1 ? 'Yesterday' : `${d} days ago`;
+  return when + (d > 30 ? ' <span class="badge b-mid">may be closed</span>' : '');
+}
+
+function jobButtons(j, size = 'sm') {
+  const url = j.job_url || '';
+  const email = j.emails ? j.emails.split(',')[0].trim() : '';
+  const http = url.startsWith('http');
+  return (http ? `<a class="btn ${size}" href="${esc(url)}" target="_blank" rel="noopener" onclick="markOpened(${arg(j._key)})">Open</a>` : '')
+    + (http && j.direct_form ? `<button class="btn ${size} success" data-url="${esc(url)}" data-track="${esc(j.recommended_track || 'qa')}" onclick="markOpened(${arg(j._key)});applyAndFill(this.dataset)">Apply &amp; Fill</button>` : '')
+    + (email ? `<button class="btn ${size}" onclick="quickDraft(${arg(email)}, ${arg(j.company || 'Company')}, ${arg(j.title || 'Role')}, ${arg(j.recommended_track || 'qa')}, ${arg(url)})">Draft Email</button>` : '');
+}
+
+// ---- Apply Today
+const later = [];      // put off with "Later", until the page is reloaded
+let lastChange = null; // for Undo
+
+function renderQueue() {
+  const track = document.getElementById('q-track').value;
+  const jobs = allJobs.filter(j => j.score >= 4 && !DONE.includes(j.status) && (!track || j.recommended_track === track))
+    .sort((a, b) => later.indexOf(a._key) - later.indexOf(b._key) || newestFirst(a, b));
+  document.getElementById('q-count').textContent = `${jobs.length} left`;
+  document.getElementById('q-undo').innerHTML = lastChange
+    ? `${esc(lastChange.title)}: ${esc(lastChange.status)}. <a href="#" onclick="undoChange();return false">Undo</a>` : '';
+  const j = jobs[0];
+  document.getElementById('q-card').innerHTML = !j
+    ? 'No top matches left. Look at the rest in <b>Jobs Explorer</b>, or run a new search from the Dashboard.'
+    : `<div class="row"><span class="badge b-high">${j.score.toFixed(2)}</span><span class="badge b-track">${j.recommended_track === 'ba' ? 'Use BA resume' : 'Use QA resume'}</span></div>
+      <h2 style="margin:10px 0 2px;font-size:19px;">${esc(j.title)}</h2>
+      <div style="font-size:13.5px;">${esc(j.company || 'Company not given')} · ${esc(j.location || (j.is_remote === 'True' ? 'Remote' : 'Location not given'))}</div>
+      <div style="font-size:12.5px;color:var(--muted);margin:4px 0 12px;">${postedText(j)} · ${esc(siteOf(j.source))}</div>
+      ${j.matched_skills ? `<div style="font-size:12.5px;margin-bottom:4px;"><b>Matches:</b> ${esc(j.matched_skills)}</div>` : ''}
+      ${j.missing_keywords ? `<div style="font-size:12.5px;color:var(--muted);"><b>Posting doesn't mention:</b> ${esc(j.missing_keywords)}</div>` : ''}
+      <div class="row" style="margin-top:16px;">${jobButtons(j, '')}</div>
+      <div class="row" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
+        <button class="btn primary" onclick="updateJob(${arg(j._key)}, 'Applied')">I applied</button>
+        <button class="btn" onclick="updateJob(${arg(j._key)}, 'Skip')">Skip</button>
+        <button class="btn" onclick="putOff(${arg(j._key)})">Later</button>
+      </div>`;
+}
+
+function putOff(key) {
+  if (later.includes(key)) later.splice(later.indexOf(key), 1);
+  later.push(key);
+  renderQueue();
+}
+
+async function undoChange() {
+  const c = lastChange;
+  if (c && await updateJob(c.key, c.before)) { lastChange = null; renderQueue(); }
+}
+
+// ---- "Did you submit?" Asked when the user comes back from a job page.
+const openedJobs = () => { try { return JSON.parse(localStorage.getItem('openedJobs')) || []; } catch { return []; } };
+const setOpened = (list) => localStorage.setItem('openedJobs', JSON.stringify(list));
+
+function markOpened(key) {
+  const j = allJobs.find(x => x._key === key);
+  if (!j || DONE.includes(j.status)) return;
+  setOpened([...openedJobs().filter(o => o.key !== key), { key, title: j.title, company: j.company }]);
+}
+
+function askSubmitted() {
+  const bar = document.getElementById('submitted-bar');
+  const o = openedJobs()[0];
+  bar.classList.toggle('hidden', !o);
+  if (!o) return;
+  bar.innerHTML = `<span style="flex:1;">Did you submit your application for <b>${esc(o.title)}</b>${o.company ? ` at ${esc(o.company)}` : ''}?</span>
+    <button class="btn sm primary" onclick="answerSubmitted(${arg(o.key)}, 'Applied')">Yes, applied</button>
+    <button class="btn sm" onclick="answerSubmitted(${arg(o.key)}, '')">Not yet</button>
+    <button class="btn sm" onclick="answerSubmitted(${arg(o.key)}, 'Skip')">Skip this job</button>`;
+}
+
+async function answerSubmitted(key, status) {
+  if (status && !await updateJob(key, status)) return;
+  setOpened(openedJobs().filter(o => o.key !== key));
+  askSubmitted();
+}
+window.addEventListener('focus', askSubmitted);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) askSubmitted(); });
+
+// ---- Saved Questions
+let questions = [];
+async function loadQuestions() {
+  questions = (await (await fetch('/api/questions')).json()).questions;
+  renderQuestions();
+}
+
+function renderQuestions() {
+  const all = document.getElementById('qs-all').checked;
+  document.getElementById('qs-count').textContent = `${questions.filter(q => !q.answer).length} of ${questions.length} still blank`;
+  let section = null;
+  document.getElementById('qs-list').innerHTML = questions.map((q, i) => {
+    if (q.answer && !all) return '';
+    const head = q.section === section ? '' : `<h3 style="margin:16px 0 8px;font-size:14px;">${esc(section = q.section)}</h3>`;
+    return `${head}<form class="card" style="margin-bottom:8px;" onsubmit="saveAnswer(event, ${i})">
+      <label for="qs-${i}" style="display:block;font-size:13px;margin-bottom:6px;">${esc(q.question)}</label>
+      <div class="row"><input id="qs-${i}" value="${esc(q.answer)}" style="flex:1;" autocomplete="off" /><button class="btn primary">Save</button><span style="font-size:12px;color:var(--green);width:44px;"></span></div>
+    </form>`;
+  }).join('') || '<div class="card">Nothing left to answer.</div>';
+}
+
+// Saved rows stay on screen, so text typed in other boxes is not lost.
+async function saveAnswer(event, i) {
+  event.preventDefault();
+  const answer = document.getElementById(`qs-${i}`).value.trim();
+  const { section, question } = questions[i];
+  const res = await fetch('/api/questions/save', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ section, question, answer }) });
+  if (!res.ok) { toast((await res.json()).error || 'Not saved'); return; }
+  questions[i].answer = answer;
+  event.target.querySelector('span').textContent = 'Saved';
+  document.getElementById('qs-count').textContent = `${questions.filter(q => !q.answer).length} of ${questions.length} still blank`;
 }
 
 function renderJobs() {
@@ -462,7 +632,7 @@ function renderJobs() {
     if (hiddenSources.has(siteOf(j.source))) return false;
     if (since && !(String(j.date_posted || '').slice(0, 10) >= since)) return false;
     if (document.getElementById('f-direct').checked && !j.direct_form) return false;
-    if (st && j.status !== st) return false;
+    if (st === 'todo' ? DONE.includes(j.status) : st && j.status !== st) return false;
     if (j.score < minS) return false;
     if (q) {
       const hay = `${j.title} ${j.company} ${j.location} ${j.matched_skills} ${j.emails}`.toLowerCase();
@@ -470,37 +640,31 @@ function renderJobs() {
     }
     return true;
   });
+  if (document.getElementById('f-sort').value === 'date') filtered.sort(newestFirst);
 
   document.getElementById('f-count').textContent = `${filtered.length} of ${allJobs.length} jobs shown`;
   const tb = document.getElementById('jobs-tbody');
   if (!filtered.length) {
-    tb.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px;">No jobs match these filters yet. Run a scrape from Dashboard.</td></tr>';
+    tb.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No jobs match these filters yet. Run a scrape from Dashboard.</td></tr>';
     return;
   }
   tb.innerHTML = filtered.map(j => {
     const scCls = j.score >= 4.0 ? 'b-high' : (j.score >= 3.2 ? 'b-mid' : 'b-low');
-    const url = j.job_url || '';
-    const isHttp = url.startsWith('http');
-    const email = j.emails ? j.emails.split(',')[0].trim() : '';
-    const trackResume = j.recommended_track === 'ba' ? (resumeData.improved.find(x => /ba/i.test(x)) || '') : (resumeData.improved.find(x => /qa/i.test(x)) || '');
-    const resumePath = trackResume ? `resume/improved/${trackResume}` : '';
     return `<tr>
       <td><span class="badge ${scCls}">${j.score.toFixed(2)}</span></td>
       <td><span class="badge b-track">${esc(j.recommended_track || 'qa')}</span></td>
       <td><strong>${esc(j.title)}</strong><div style="color:var(--muted);font-size:11.5px;">${esc(j.company || '—')}${j.matched_skills ? ' · ' + esc(j.matched_skills.slice(0, 70)) : ''}</div></td>
       <td>${esc(j.location || (j.is_remote === 'True' ? 'Remote' : '—'))}</td>
+      <td style="white-space:nowrap;">${postedText(j)}</td>
       <td><code>${esc(j.source)}</code></td>
       <td>
-        <select onchange='updateJob(${JSON.stringify(j._key)}, this.value)'>
+        <select onchange='updateJob(${arg(j._key)}, this.value)'>
           ${['New','Saved','Preparing','Applied','Interview','Rejected','Skip'].map(o => `<option ${j.status===o?'selected':''}>${o}</option>`).join('')}
         </select>
       </td>
       <td>
         <div class="row" style="gap:4px;">
-          ${isHttp ? `<a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Open</a>` : ''}
-          ${isHttp ? `<button class="btn sm primary" onclick='openInBrowser({url: ${JSON.stringify(url).replace(/'/g, "\\u0027")}})'>Apply</button>` : ''}
-          ${isHttp && j.direct_form ? `<button class="btn sm success" data-url="${esc(url)}" data-track="${esc(j.recommended_track || 'qa')}" onclick="applyAndFill(this.dataset)">Apply &amp; Fill</button>` : ''}
-          ${email ? `<button class="btn sm" onclick='quickDraft(${JSON.stringify(email)}, ${JSON.stringify(j.company||"Company")}, ${JSON.stringify(j.title||"Role")}, ${JSON.stringify(j.recommended_track||"qa")}, ${JSON.stringify(url)})'>Draft Email</button>` : ''}
+          ${jobButtons(j)}
         </div>
       </td>
     </tr>`;
@@ -508,14 +672,22 @@ function renderJobs() {
 }
 
 async function updateJob(key, status) {
-  await fetch('/api/job/update', {
+  const res = await fetch('/api/job/update', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ key, status }),
   });
+  if (!res.ok) { toast('Status not saved. Try again.'); return false; }
   const j = allJobs.find(x => x._key === key);
-  if (j) j.status = status;
-  toast(`Status -> ${status}`);
+  if (j) {
+    lastChange = { key, title: j.title, status, before: j.status };
+    j.status = status;
+  }
+  if (DONE.includes(status)) { setOpened(openedJobs().filter(o => o.key !== key)); askSubmitted(); }
+  renderJobs();
+  renderQueue();
+  toast(`Status: ${status}`);
+  return true;
 }
 
 async function launchNaukriLogin() {
@@ -563,14 +735,37 @@ async function loadLogins() {
   document.getElementById('login-log').textContent = d.log.join('\n');
 }
 
+// Opens a pre-filled Gmail compose window. Gmail keeps it as a draft; nothing is sent.
+function gmailUrl(draft) {
+  const body = draft.content.slice(draft.content.indexOf('---\n') + 4).trim();
+  return 'https://mail.google.com/mail/?view=cm&fs=1&' + new URLSearchParams({ to: draft.to, su: draft.subject, body });
+}
+
+// With the extension, the resume is attached too. A plain link cannot carry a file.
+const canAttach = () => document.documentElement.dataset.aijsGmail === '1';
+function openGmail(draft, win) {
+  const track = draft.content.match(/\*\*Track:\*\* `(qa|ba)`/)?.[1] || 'qa';
+  if (canAttach()) {
+    window.postMessage({ type: 'aijsGmailDraft', url: gmailUrl(draft), track }, location.origin);
+    toast('Opening Gmail and attaching the resume. Send it yourself.');
+    return;
+  }
+  if (win) { win.opener = null; win.location = gmailUrl(draft); }
+  else window.open(gmailUrl(draft), '_blank', 'noopener');
+  toast('Extension not reloaded: attach the resume yourself.');
+}
+
 async function quickDraft(to, company, role, track, url) {
+  const win = canAttach() ? null : window.open('', '_blank'); // opened now so the popup blocker allows it
   const res = await fetch('/api/draft/create', {
     method: 'POST',
     headers: {'Content-Type':'application/json'},
     body: JSON.stringify({ to, company, role, track, url }),
   });
   const d = await res.json();
-  toast(res.ok ? `Draft saved for ${to} (NOT sent)` : (d.error || 'Error'));
+  if (!res.ok) { if (win) win.close(); toast(d.error || 'Error'); return; }
+  const { drafts } = await (await fetch('/api/drafts')).json();
+  openGmail(drafts[0], win);
 }
 
 async function loadPdfs() {
@@ -594,16 +789,18 @@ dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('dra
 dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
 dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); uploadFiles(e.dataTransfer.files); });
 
+let shownDrafts = [];
 async function loadDrafts() {
   const d = await (await fetch('/api/drafts')).json();
   const box = document.getElementById('drafts-list');
   box.innerHTML = (d.drafts || []).length
-    ? d.drafts.map(x => `<div class="card">
+    ? (shownDrafts = d.drafts).map((x, i) => `<div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:6px;">
           <div><strong>${esc(x.subject)}</strong><div style="font-size:12px;color:var(--muted);">To: <code>${esc(x.to)}</code> · ${esc(x.modified)}</div></div>
           <div class="row">
+            <button class="btn sm primary" onclick="openGmail(shownDrafts[${i}])">Open in Gmail</button>
             ${x.eml_name ? `<a class="btn sm" href="/files/drafts/${encodeURIComponent(x.eml_name)}">Download .eml</a>` : ''}
-            <button class="btn sm" onclick='navigator.clipboard.writeText(${JSON.stringify(x.content)});toast("Copied draft!")'>Copy</button>
+            <button class="btn sm" onclick='navigator.clipboard.writeText(${arg(x.content)});toast("Copied draft!")'>Copy</button>
           </div>
         </div>
         <pre class="doc" style="max-height:220px;">${esc(x.content)}</pre>
@@ -675,6 +872,7 @@ async function loadGit() {
 // Initial load
 loadResumes().then(() => loadOverview());
 loadLogins();
+loadJobs().then(askSubmitted);
 setInterval(() => {
   if (!document.getElementById('tab-overview').classList.contains('hidden')) loadLogins();
 }, 4000);

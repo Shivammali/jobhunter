@@ -101,9 +101,68 @@ async function openAndFill(url, track) {
   }
 }
 
+// Gmail links cannot carry files, so the resume is added to the compose window here. Never clicks Send.
+// Runs in the page's own world, so it can catch the file box Gmail creates when its attach button is used.
+// Returns '' when the file shows up in the draft, otherwise what went wrong.
+async function attachToGmail(resume) {
+  const pause = () => new Promise((done) => setTimeout(done, 500));
+  const find = async (get, tries) => {
+    for (let i = 0; i < tries; i++) {
+      const found = get();
+      if (found) return found;
+      await pause();
+    }
+    return null;
+  };
+
+  const button = await find(() => document.querySelector('[command="Files"], [aria-label^="Attach files"]'), 60);
+  let input = document.querySelector('input[type=file][name=Filedata]');
+  if (!input && button) {
+    const proto = HTMLInputElement.prototype;
+    const { click, showPicker } = proto;
+    // While we press the button, keep the file box instead of opening the file chooser.
+    proto.click = function () { if (this.type === 'file') input = this; else click.call(this); };
+    proto.showPicker = function () { if (this.type === 'file') input = this; else showPicker.call(this); };
+    try {
+      for (const type of ['mousedown', 'mouseup', 'click']) {
+        button.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+      }
+      await find(() => input || (input = document.querySelector('input[type=file][name=Filedata]')), 10);
+    } finally {
+      Object.assign(proto, { click, showPicker });
+    }
+  }
+  if (!input) return button ? 'Gmail gave no file box' : 'attach button not found';
+
+  const bytes = Uint8Array.from(atob(resume.b64), (c) => c.charCodeAt(0));
+  const dt = new DataTransfer();
+  dt.items.add(new File([bytes], resume.name, { type: 'application/pdf' }));
+  input.files = dt.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  const shown = await find(() => document.body.innerText.includes(resume.name), 40);
+  return shown ? '' : 'Gmail did not accept the file';
+}
+
+async function gmailDraft(url, track) {
+  if (!url.startsWith('https://mail.google.com/mail/')) return;
+  const res = await fetch(`${PORTAL_URL}/api/resume_data?track=${track}`, { cache: 'no-store' });
+  const resume = await res.json();
+  const { id: tabId } = await chrome.tabs.create({ url });
+  await loaded(tabId);
+  const [r] = resume.b64
+    ? await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: attachToGmail, args: [resume] })
+    : [{ result: 'the portal has no resume for this track' }];
+  await chrome.scripting.executeScript({ target: { tabId }, func: banner, args: [r?.result === ''
+    ? `Attached ${resume.name}. Check the draft, then send yourself.`
+    : `The resume was NOT attached (${r?.result || 'script failed'}). Attach it yourself before sending.`] });
+}
+
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg.type === 'openAndFill' && sender.url?.startsWith(`${PORTAL_URL}/`)) {
     openAndFill(msg.url, msg.track === 'ba' ? 'ba' : 'qa').catch((e) => report({ state: 'error', error: e.message }));
+  }
+  if (msg.type === 'gmailDraft' && sender.url?.startsWith(`${PORTAL_URL}/`)) {
+    gmailDraft(msg.url, msg.track === 'ba' ? 'ba' : 'qa').catch((e) => report({ state: 'error', error: e.message }));
   }
   if (msg.type === 'aiFill') run(msg.tabId, msg.frameIds, msg.track).catch((e) => report({ state: 'error', error: e.message }));
 });

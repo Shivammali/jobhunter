@@ -405,13 +405,16 @@ def start_background_task(name: str, commands: list[list[str]]) -> tuple[bool, s
     return True, "Started"
 
 
+LOCAL_ORIGIN_RE = re.compile(r"^((chrome|moz)-extension://|http://(127\.0\.0\.1|localhost)(:\d+)?$)")
+
+
 class PortalHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:
         pass  # Keep console clean
 
     def _cors_headers(self) -> None:
         origin = self.headers.get("Origin") or ""
-        if origin.startswith("chrome-extension://") or origin.startswith("moz-extension://") or origin.startswith("http://127.0.0.1"):
+        if LOCAL_ORIGIN_RE.match(origin):
             self.send_header("Access-Control-Allow-Origin", origin)
             self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
             self.send_header("Access-Control-Allow-Headers", "Content-Type")
@@ -484,6 +487,10 @@ class PortalHandler(BaseHTTPRequestHandler):
 
         if path == "/api/jobs":
             self.send_json({"jobs": read_ranked_jobs()})
+            return
+
+        if path == "/api/questions":
+            self.send_json({"questions": ai_fill.list_questions()})
             return
 
         if path == "/api/logins":
@@ -562,7 +569,7 @@ class PortalHandler(BaseHTTPRequestHandler):
 
         # Other websites must not be able to drive this portal or its browser.
         origin = self.headers.get("Origin") or ""
-        if origin and not re.match(r"^((chrome|moz)-extension://|http://(127\.0\.0\.1|localhost)(:\d+)?$)", origin):
+        if origin and not LOCAL_ORIGIN_RE.match(origin):
             self.send_json({"error": "Forbidden origin"}, 403)
             return
 
@@ -580,6 +587,12 @@ class PortalHandler(BaseHTTPRequestHandler):
             EXTENSION_PROFILE_JSON.parent.mkdir(parents=True, exist_ok=True)
             EXTENSION_PROFILE_JSON.write_text(json.dumps(custom, indent=2, ensure_ascii=False), encoding="utf-8")
             self.send_json({"ok": True, "profile": load_extension_profile()})
+            return
+
+        if path == "/api/questions/save":
+            data = self.read_json()
+            ok = ai_fill.save_answer(*(str(data.get(k) or "") for k in ("section", "question", "answer")))
+            self.send_json({"ok": True} if ok else {"error": "Question not found. Reload the page."}, 200 if ok else 404)
             return
 
         if path == "/api/job/update":
