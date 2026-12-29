@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import ai_fill
 import mailer
+import roles
 
 ROOT = Path(__file__).resolve().parent.parent
 PORTAL_DIR = Path(__file__).resolve().parent
@@ -493,15 +494,20 @@ class PortalHandler(BaseHTTPRequestHandler):
             counts = {"New": 0, "Saved": 0, "Preparing": 0, "Applied": 0, "Interview": 0, "Rejected": 0, "Skip": 0}
             for j in jobs:
                 counts[j["status"]] = counts.get(j["status"], 0) + 1
+            todo = [j for j in jobs if j["status"] not in ("Applied", "Interview", "Rejected", "Skip")]
             self.send_json({
-                "total_ranked": len(jobs),
-                "top_matches": sum(1 for j in jobs if j["score"] >= 4.0),
+                "total_ranked": len(todo),
+                "top_matches": sum(1 for j in todo if j["score"] >= 4.0),
                 "emails_sent": len(mailer.sent()),
                 "telegram_pdfs": len(list_telegram_pdfs()),
                 "status_counts": counts,
                 "sources": sorted({j.get("source", "") for j in jobs if j.get("source")}),
                 "task": TASK_STATE,
             })
+            return
+
+        if path == "/api/roles":
+            self.send_json({"roles": roles.listing()})
             return
 
         if path == "/api/jobs":
@@ -630,6 +636,17 @@ class PortalHandler(BaseHTTPRequestHandler):
             tracker[key] = entry
             save_tracker(tracker)
             self.send_json({"ok": True, "entry": entry})
+            return
+
+        if path == "/api/roles":
+            if not re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
+                self.send_json({"error": "Use the portal page for this"}, 403)
+                return
+            data = self.read_json()
+            role, add = str(data.get("role") or ""), bool(data.get("add"))
+            error = roles.change(role, str(data.get("track") or ""), add)
+            self.send_json({"error": error} if error else {"roles": roles.listing(), "hidden_by": roles.hidden_by(role) if add else []},
+                           400 if error else 200)
             return
 
         if path in ("/api/mail/settings", "/api/draft/send", "/api/draft/sent"):

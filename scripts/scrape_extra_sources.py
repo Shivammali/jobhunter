@@ -275,6 +275,9 @@ def main() -> int:
     role_kws = sorted(set(role_kws)) or ["qa", "quality analyst", "tester", "test engineer", "business analyst"]
     fh_queries = ["QA Engineer", "Quality Analyst", "Manual Tester", "Software Tester", "Business Analyst", "Functional Analyst"]
 
+    for tcfg in tracks.values():  # roles added in the portal
+        fh_queries.extend(q for q in tcfg.get("queries", []) if q not in fh_queries)
+
     print("Fetching freehire + career-ops public job sources...")
     all_rows: list[dict[str, Any]] = []
     all_rows.extend(fetch_freehire(fh_queries, role_kws))

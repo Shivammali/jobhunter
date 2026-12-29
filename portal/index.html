@@ -261,6 +261,16 @@
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:8px;">
+        <b style="font-size:13px;">My roles</b>
+        <input id="role-new" placeholder="Add a role, e.g. Test Analyst" maxlength="60" style="min-width:220px;" onkeydown="if (event.key === 'Enter') addRole()" />
+        <select id="role-track"><option value="">Auto track</option><option value="qa">QA</option><option value="ba">Business Analyst</option></select>
+        <button class="btn sm primary" onclick="addRole()">Add</button>
+        <button class="btn sm" onclick="openTab('overview');runTask('full_pipeline')">Fetch new jobs</button>
+      </div>
+      <div id="role-list" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+    </div>
+    <div class="card">
+      <div class="row" style="margin-bottom:8px;">
         <b style="font-size:13px;">Sources</b>
         <button class="btn sm" onclick="setAllSources(true)">Select all</button>
         <button class="btn sm" onclick="setAllSources(false)">Clear all</button>
@@ -405,7 +415,7 @@ document.querySelectorAll('nav button').forEach(btn => {
     if (tab === 'overview') loadOverview();
     if (tab === 'apply') loadJobs();
     if (tab === 'questions') loadQuestions();
-    if (tab === 'jobs') loadJobs();
+    if (tab === 'jobs') { loadJobs(); loadRoles(); }
     if (tab === 'telegram') loadPdfs();
     if (tab === 'emails') { loadDrafts(); loadJobs(); }
     if (tab === 'resumes') loadResumes();
@@ -419,7 +429,7 @@ function openTab(tab) { document.querySelector(`nav [data-tab="${tab}"]`).click(
 // A dashboard number opens the list behind it, with the other filters cleared.
 function openCard(tab, filters) {
   if (tab === 'jobs') {
-    const all = { 'f-q': '', 'f-track': '', 'f-status': '', 'f-posted': '', 'f-min': '0', ...filters };
+    const all = { 'f-q': '', 'f-track': '', 'f-status': 'todo', 'f-posted': '', 'f-min': '0', ...filters };
     for (const [id, value] of Object.entries(all)) document.getElementById(id).value = value;
     document.getElementById('f-direct').checked = false;
     hiddenSources.clear();
@@ -432,7 +442,7 @@ async function loadOverview() {
   const c = d.status_counts || {};
   // [label, number, tab to open, filters to set there]
   const cards = [
-    ['Ranked Jobs', d.total_ranked, 'jobs', {}],
+    ['Jobs To Apply', d.total_ranked, 'jobs', {}],
     ['Top Fits (>= 4.0)', d.top_matches, 'jobs', { 'f-min': '4' }],
     ['Applied', c.Applied || 0, 'jobs', { 'f-status': 'Applied' }],
     ['Interviews', c.Interview || 0, 'jobs', { 'f-status': 'Interview' }],
@@ -683,8 +693,53 @@ async function saveAnswer(event, i) {
   document.getElementById('qs-count').textContent = `${questions.filter(q => !q.answer).length} of ${questions.length} still blank`;
 }
 
+// ---- My roles: saved in config/search.yml, so the next job search looks for them too.
+let myRoles = [];
+async function loadRoles() {
+  const res = await fetch('/api/roles');
+  if (!res.ok) { document.getElementById('role-list').textContent = OLD_PORTAL; return; }
+  myRoles = (await res.json()).roles;
+  renderRoles();
+}
+
+function renderRoles() {
+  document.getElementById('role-list').innerHTML = myRoles.map((r, i) => `
+    <span style="display:inline-flex;border:1px solid var(--border);border-radius:14px;overflow:hidden;font-size:12px;">
+      <button class="btn sm" style="border:0;border-radius:0;" title="Show jobs for this role" onclick="showRole(${i})">${esc(r.role)} <span style="color:var(--muted);">${r.track.toUpperCase()}</span></button>
+      <button class="btn sm" style="border:0;border-radius:0;" title="Remove" onclick="removeRole(${i})">×</button>
+    </span>`).join('') || 'No roles yet. Add one above.';
+}
+
+function showRole(i) {
+  const box = document.getElementById('f-q');
+  box.value = box.value === myRoles[i].role ? '' : myRoles[i].role; // click again to clear
+  renderJobs();
+}
+
+async function changeRole(role, track, add) {
+  const res = await fetch('/api/roles', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ role, track, add }) });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(d.error || OLD_PORTAL); return null; }
+  myRoles = d.roles;
+  renderRoles();
+  return d;
+}
+
+async function addRole() {
+  const box = document.getElementById('role-new');
+  if (!box.value.trim()) return;
+  const d = await changeRole(box.value.trim(), document.getElementById('role-track').value, true);
+  if (!d) return;
+  box.value = '';
+  toast(d.hidden_by.length ? `Saved, but titles with "${d.hidden_by.join(', ')}" are hidden by your filter in config/search.yml.` : 'Saved. Press "Fetch new jobs" to search for it.');
+}
+
+async function removeRole(i) {
+  if (await changeRole(myRoles[i].role, myRoles[i].track, false)) toast('Removed');
+}
+
 function renderJobs() {
-  const q = document.getElementById('f-q').value.toLowerCase();
+  const terms = document.getElementById('f-q').value.toLowerCase().split(',').map(t => t.split(/\s+/).filter(Boolean)).filter(t => t.length);
   const track = document.getElementById('f-track').value;
   const st = document.getElementById('f-status').value;
   const minS = Number(document.getElementById('f-min').value || 0);
@@ -699,9 +754,10 @@ function renderJobs() {
     if (document.getElementById('f-direct').checked && !j.direct_form) return false;
     if (st === 'todo' ? DONE.includes(j.status) : st && j.status !== st) return false;
     if (j.score < minS) return false;
-    if (q) {
+    if (terms.length) {
+      // Words in any order; a comma means "or".
       const hay = `${j.title} ${j.company} ${j.location} ${j.matched_skills} ${j.emails}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+      if (!terms.some(words => words.every(w => hay.includes(w)))) return false;
     }
     return true;
   });
@@ -729,7 +785,7 @@ function renderJobs() {
       </td>
       <td>
         <div class="row" style="gap:4px;">
-          ${jobButtons(j)}
+          ${DONE.includes(j.status) ? '—' : jobButtons(j)}
         </div>
       </td>
     </tr>`;

@@ -238,6 +238,7 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 33 | Dashboard cards open their lists; email panel lists jobs with a recruiter address, drafts are editable, **Send now** (Gmail app password, `portal/mailer.py`) or Gmail; the email card counts only sent applications | Done | Tested with a fake mail server; a real send not yet tried. Sends only on the user's click and confirm |
 | 34 | Extension 1.6.0: pressing Send in the Gmail window opened from the portal counts the email by itself; otherwise the portal asks "Did you send the email?" | Needs check | Tested on a stand-in Gmail page. Needs English Gmail and an extension reload. Never presses Send |
 | 35 | Extension 1.7.0: answers from "Fill with Claude" are saved in `data/claude_answers.json` and normal pre-fill reuses them for the same question | Needs check | Tested on a dummy form. One-off answers (why this job, visa, names, dates, long text) are not saved |
+| 36 | Jobs Explorer: "My roles" list saved in `config/search.yml`; search matches words in any order, comma means "or"; finished jobs have no action buttons and dashboard cards leave them out | Needs check | Naukri's logged-in collector still uses its own fixed searches |
 
 ---
 
