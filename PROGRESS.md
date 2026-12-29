@@ -239,6 +239,9 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 34 | Extension 1.6.0: pressing Send in the Gmail window opened from the portal counts the email by itself; otherwise the portal asks "Did you send the email?" | Needs check | Tested on a stand-in Gmail page. Needs English Gmail and an extension reload. Never presses Send |
 | 35 | Extension 1.7.0: answers from "Fill with Claude" are saved in `data/claude_answers.json` and normal pre-fill reuses them for the same question | Needs check | Tested on a dummy form. One-off answers (why this job, visa, names, dates, long text) are not saved |
 | 36 | Jobs Explorer: "My roles" list saved in `config/search.yml`; search matches words in any order, comma means "or"; finished jobs have no action buttons and dashboard cards leave them out | Needs check | Naukri's logged-in collector still uses its own fixed searches |
+| 37 | PDF job lists ("Company: / Job Title:" blocks) are read one job each; the same company, role and city in a later PDF stays one entry and keeps its status | Needs check | Tested with two real lists. Public Telegram channels do not give out PDFs: drop them on the Telegram PDFs page |
+| 38 | Open and Apply & Fill move the job to Applied at once, with Undo, instead of asking "Did you submit?" | Needs check | "All Statuses" filter removed, so applied jobs show only under Applied |
+| 39 | A browser reload keeps the tab, job filters and scroll position | Done | |
 
 ---
 

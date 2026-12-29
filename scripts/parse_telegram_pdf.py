@@ -19,6 +19,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 try:
     from pypdf import PdfReader
@@ -37,7 +38,7 @@ STATE_FILE = PDF_DIR / ".processed.json"
 
 URL_RE = re.compile(r"https?://[^\s<>\"')\]]+", re.IGNORECASE)
 EMAIL_RE = re.compile(r"\b[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}\b")
-SKIP_URL_PARTS = ("t.me/", "telegram.me/", "instagram.com/", "youtube.com/", "twitter.com/", "x.com/", "facebook.com/", "chat.whatsapp.com/")
+SKIP_URL_PARTS = ("t.me/", "telegram.me/", "instagram.com/", "youtube.com/", "twitter.com/", "x.com/", "facebook.com/", "chat.whatsapp.com/", "wa.link/", "wa.me/")
 
 
 def sha256_file(path: Path) -> str:
@@ -124,7 +125,61 @@ def is_social_noise(url: str) -> bool:
     return any(part in low for part in SKIP_URL_PARTS)
 
 
+def field(block: str, name: str) -> str:
+    m = re.search(rf"(?im)^\s*{name}\s*:[ \t]*(.+)$", block)
+    return m.group(1).strip(" .,") if m else ""
+
+
+def posted_date(text: str) -> str:
+    """The date printed on the list, e.g. 23-September-2026."""
+    m = re.search(r"\b(\d{1,2})[- ]([A-Za-z]{3,9})[- ](20\d\d)\b", text)
+    if m:
+        try:
+            return datetime.strptime(f"{m[1]} {m[2][:3]} {m[3]}", "%d %b %Y").strftime("%Y-%m-%d")
+        except ValueError:
+            pass
+    return ""
+
+
+def listed_jobs(pdf_path: Path, pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Job lists written as "Company: / Location: / Job Title: ... resume at: email" blocks."""
+    entries: list[dict[str, Any]] = []
+    now = datetime.now(timezone.utc).isoformat()
+    text = "\n".join(p["text"] for p in pages)
+    posted = posted_date(text)
+    for block in re.split(r"(?im)^(?=\s*Company\s*:)", text):
+        company, title = field(block, "Company"), field(block, "(?:Job Title|Position|Role)")
+        email = EMAIL_RE.search(block)
+        if not (company and title and email):
+            continue
+        block = block[:email.end()].strip()  # the rest is page headers and adverts
+        location = field(block, "Location")
+        if location.lower() == "not mentioned":
+            location = ""
+        address = email.group(0).lower()
+        link = f"mailto:{address}?subject={quote(f'{title} - {company}')}"
+        entries.append({
+            "source": "telegram_pdf:email",
+            "pdf_file": pdf_path.name,
+            "title": title,
+            "company": company,
+            "location": location,
+            "is_remote": "remote" in location.lower(),
+            "job_url": link,
+            "job_url_direct": link,
+            "emails": address,
+            "description": block[:4000],
+            "date_posted": posted,
+            "scraped_at": now,
+        })
+    return entries
+
+
 def build_entries(pdf_path: Path, pages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    listed = listed_jobs(pdf_path, pages)
+    if listed:
+        return listed
+
     entries: list[dict[str, Any]] = []
     seen_keys: set[str] = set()
     now = datetime.now(timezone.utc).isoformat()

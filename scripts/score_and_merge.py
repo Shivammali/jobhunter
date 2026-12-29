@@ -100,7 +100,9 @@ def canonical_key(job: dict[str, Any]) -> str:
             return clean
     comp = re.sub(r"\W+", "", (job.get("company") or "").lower())
     title = re.sub(r"\W+", "", (job.get("title") or "").lower())
-    return f"{comp}|{title}"
+    # Posts answered by email: the same role in another city is another job.
+    cities = ",".join(sorted(cities_in(job.get("location") or ""))) if url.startswith("mailto:") else ""
+    return f"{comp}|{title}|{cities}"
 
 
 # ---- Cross-board de-duplication ------------------------------------------------
@@ -164,6 +166,11 @@ def merge_group(jobs: list[dict[str, Any]], tracked: set[str]) -> dict[str, Any]
         for field in ("location", "description", "emails", "date_posted", "job_url", "job_url_direct", "is_remote"):
             if not merged.get(field) and other.get(field):
                 merged[field] = other[field]
+    # Posted again later: show the newest date.
+    dates = [str(j.get("date_posted") or "") for j in jobs]
+    newest = max((d for d in dates if re.match(r"\d{4}-\d\d-\d\d", d)), default="")
+    if newest:
+        merged["date_posted"] = newest
     return merged
 
 

@@ -239,7 +239,6 @@
       </select>
       <select id="f-status" onchange="renderJobs()">
         <option value="todo">To do (hides finished)</option>
-        <option value="">All Statuses</option>
         <option>New</option><option>Saved</option><option>Preparing</option>
         <option>Applied</option><option>Interview</option><option>Rejected</option><option>Skip</option>
       </select>
@@ -604,14 +603,18 @@ async function undoChange() {
   if (c && await updateJob(c.key, c.before)) { lastChange = null; renderQueue(); }
 }
 
-// ---- "Did you submit?" Asked when the user comes back from a job page.
-const openedJobs = () => { try { return JSON.parse(localStorage.getItem('openedJobs')) || []; } catch { return []; } };
-const setOpened = (list) => localStorage.setItem('openedJobs', JSON.stringify(list));
+// ---- Jobs counted as applied because they were opened.
+const openedJobs = () => { try { return JSON.parse(localStorage.getItem('appliedByOpen')) || []; } catch { return []; } };
+const setOpened = (list) => localStorage.setItem('appliedByOpen', JSON.stringify(list));
 
-function markOpened(key) {
+// Opening a job counts it as applied. The bar at the top offers Undo.
+async function markOpened(key) {
   const j = allJobs.find(x => x._key === key);
   if (!j || DONE.includes(j.status)) return;
-  setOpened([...openedJobs().filter(o => o.key !== key), { key, title: j.title, company: j.company }]);
+  const item = { key, title: j.title, company: j.company, before: j.status };
+  if (!await updateJob(key, 'Applied')) return;
+  setOpened([item, ...openedJobs().filter(o => o.key !== key)]);
+  askSubmitted();
 }
 
 // The portal cannot see Gmail, so it asks whether the email was sent.
@@ -622,7 +625,7 @@ async function answerMail(name, sent) {
   if (sent) {
     const d = await postMail('/api/draft/sent', { name, sent: true });
     if (!d) return;
-    await afterSent(d.url);
+    await afterSent(name);
     toast('Counted under Applied by Email.');
   }
   setMails(openedMails().filter(m => m.name !== name));
@@ -642,14 +645,14 @@ function askSubmitted() {
   const o = openedJobs()[0];
   bar.classList.toggle('hidden', !o);
   if (!o) return;
-  bar.innerHTML = `<span style="flex:1;">Did you submit your application for <b>${esc(o.title)}</b>${o.company ? ` at ${esc(o.company)}` : ''}?</span>
-    <button class="btn sm primary" onclick="answerSubmitted(${arg(o.key)}, 'Applied')">Yes, applied</button>
-    <button class="btn sm" onclick="answerSubmitted(${arg(o.key)}, '')">Not yet</button>
-    <button class="btn sm" onclick="answerSubmitted(${arg(o.key)}, 'Skip')">Skip this job</button>`;
+  const more = openedJobs().length - 1;
+  bar.innerHTML = `<span style="flex:1;">Moved to Applied: <b>${esc(o.title)}</b>${o.company ? ` at ${esc(o.company)}` : ''}${more ? ` and ${more} more` : ''}</span>
+    <button class="btn sm" onclick="undoOpened(${arg(o.key)}, ${arg(o.before)})">Not applied, undo</button>
+    <button class="btn sm primary" onclick="setOpened([]); askSubmitted()">OK</button>`;
 }
 
-async function answerSubmitted(key, status) {
-  if (status && !await updateJob(key, status)) return;
+async function undoOpened(key, before) {
+  if (!await updateJob(key, before)) return;
   setOpened(openedJobs().filter(o => o.key !== key));
   askSubmitted();
 }
@@ -804,7 +807,7 @@ async function updateJob(key, status) {
     lastChange = { key, title: j.title, status, before: j.status };
     j.status = status;
   }
-  if (DONE.includes(status)) { setOpened(openedJobs().filter(o => o.key !== key)); askSubmitted(); }
+  setOpened(openedJobs().filter(o => o.key !== key)); askSubmitted(); // a chosen status ends the Undo offer
   renderJobs();
   renderQueue();
   toast(`Status: ${status}`);
@@ -908,12 +911,18 @@ async function quickDraft(to, company, role, track, url) {
   loadDrafts(); // so "I sent it in Gmail" is there when you come back
 }
 
+// One recruiter address can have several jobs, so the role in the subject has to match too.
+function draftIsFor(d, j) {
+  if (d.url) return d.url === j.job_url;
+  return d.to.toLowerCase() === String(j.emails).split(',')[0].trim().toLowerCase()
+    && d.subject.toLowerCase().includes(String(j.title).toLowerCase());
+}
+
 // Jobs that gave a recruiter address and have no draft yet.
 function renderEmailJobs() {
   const box = document.getElementById('email-jobs');
-  const drafted = new Set(shownDrafts.map(d => `${d.to}|${d.url}`.toLowerCase()));
   const jobs = allJobs.filter(j => j.emails && !DONE.includes(j.status))
-    .filter(j => !drafted.has(`${j.emails.split(',')[0].trim()}|${j.job_url.startsWith('http') ? j.job_url : ''}`.toLowerCase()))
+    .filter(j => !shownDrafts.some(d => draftIsFor(d, j)))
     .sort(newestFirst);
   box.innerHTML = jobs.map(j => {
     const to = j.emails.split(',')[0].trim();
@@ -1005,10 +1014,14 @@ async function saveMail(address, password) {
 }
 
 // The job behind a sent email counts as applied.
-async function afterSent(url) {
-  const job = allJobs.find(j => url && j.job_url === url);
-  if (job && !DONE.includes(job.status)) await updateJob(job._key, 'Applied');
+async function afterSent(name) {
+  await loadJobs();
   await loadDrafts();
+  const d = shownDrafts.find(x => x.name === name);
+  const matches = d ? allJobs.filter(j => j.emails && draftIsFor(d, j)) : [];
+  const job = matches.find(j => j.company && d.content.includes(j.company)) || matches[0];
+  if (job && !DONE.includes(job.status)) await updateJob(job._key, 'Applied');
+  renderEmailJobs();
   loadOverview();
 }
 
@@ -1017,7 +1030,7 @@ async function markSent(i, sent) {
   if (!d) return;
   setMails(openedMails().filter(m => m.name !== shownDrafts[i].name));
   askSubmitted();
-  afterSent(sent ? d.url : '');
+  afterSent(sent ? shownDrafts[i].name : '');
 }
 
 async function sendDraft(i, button) {
@@ -1029,7 +1042,7 @@ async function sendDraft(i, button) {
   toast('Email sent.');
   setMails(openedMails().filter(m => m.name !== x.name));
   askSubmitted();
-  afterSent(d.url);
+  afterSent(x.name);
 }
 
 async function createDraft() {
@@ -1093,10 +1106,34 @@ async function loadGit() {
   `;
 }
 
+// A reload keeps the page you were on: the tab is in the address, filters and scroll are remembered.
+const KEPT = ['f-q', 'f-track', 'f-status', 'f-posted', 'f-sort', 'f-min', 'q-track'];
+document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => history.replaceState(null, '', '#' + b.dataset.tab)));
+window.addEventListener('pagehide', () => sessionStorage.setItem('pageState', JSON.stringify({
+  values: Object.fromEntries(KEPT.map(id => [id, document.getElementById(id).value])),
+  direct: document.getElementById('f-direct').checked,
+  hidden: [...hiddenSources],
+  scroll: window.scrollY,
+})));
+
+function restorePage() {
+  let s = null;
+  try { s = JSON.parse(sessionStorage.getItem('pageState')); } catch {}
+  if (s) {
+    for (const [id, value] of Object.entries(s.values)) document.getElementById(id).value = value;
+    document.getElementById('f-direct').checked = s.direct;
+    s.hidden.forEach(x => hiddenSources.add(x));
+  }
+  const tab = document.querySelector(`nav [data-tab="${CSS.escape(location.hash.slice(1))}"]`);
+  if (tab) tab.click();
+  return s;
+}
+
 // Initial load
+const restored = restorePage();
 loadResumes().then(() => loadOverview());
 loadLogins();
-loadJobs().then(askSubmitted);
+loadJobs().then(() => { askSubmitted(); if (restored) setTimeout(() => window.scrollTo(0, restored.scroll), 300); });
 setInterval(loadLogins, 4000);
 </script>
 </body>
