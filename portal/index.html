@@ -135,14 +135,12 @@
   <div class="brand">AI Job Search<span>Local Sync Portal</span></div>
   <nav>
     <button data-tab="overview" class="active">Dashboard</button>
-    <button data-tab="apply">Apply Today</button>
-    <button data-tab="questions">Saved Questions</button>
     <button data-tab="jobs">Jobs Explorer</button>
+    <button data-tab="apply">Applied Today</button>
+    <button data-tab="questions">Saved Questions</button>
     <button data-tab="telegram">Telegram PDFs</button>
     <button data-tab="emails">Email Drafts</button>
     <button data-tab="resumes">Resumes & CVs</button>
-    <button data-tab="progress">PROGRESS.md</button>
-    <button data-tab="sync">GitHub Sync</button>
   </nav>
   <div class="guardrail">
     <strong>Human-in-the-Loop Active</strong><br/>
@@ -158,20 +156,16 @@
   </div>
   <div class="card row hidden" id="submitted-bar" style="border-color:var(--accent);background:var(--accent-soft);"></div>
 
-  <!-- APPLY TODAY -->
+  <div class="card row hidden" id="resume-bar" style="border-color:#f59e0b;background:#fffbeb;">
+    <span style="flex:1;"><b>Add your resume first.</b> Without it, forms and emails go out with no resume. Upload the PDF, or give it to Claude Code and ask it to set it up.</span>
+    <button class="btn sm primary" onclick="openTab('resumes')">Add resume</button>
+  </div>
+
+  <!-- APPLIED -->
   <section id="tab-apply" class="tab-pane hidden">
-    <h1>Apply Today</h1>
-    <p class="sub">Your best matches (score 4 or higher), newest first, one at a time. You always click Submit yourself.</p>
-    <div class="row" style="margin-bottom:12px;">
-      <select id="q-track" onchange="renderQueue()">
-        <option value="">All Tracks</option>
-        <option value="qa">QA (Manual)</option>
-        <option value="ba">Business Analyst</option>
-      </select>
-      <span id="q-count" style="font-size:12.5px;color:var(--muted);"></span>
-      <span id="q-undo" style="font-size:12.5px;"></span>
-    </div>
-    <div class="card" id="q-card"></div>
+    <h1>Applied Today</h1>
+    <p class="sub">Jobs you have applied to: today's first, then earlier ones. Change the status if you did not apply.</p>
+    <div id="applied-list"></div>
   </section>
 
   <!-- SAVED QUESTIONS -->
@@ -316,20 +310,10 @@
   <!-- EMAIL DRAFTS -->
   <section id="tab-emails" class="tab-pane hidden">
     <h1>Recruiter Email Drafts (Draft-Only)</h1>
-    <p class="sub">Saved in <code>./data/email_drafts/</code> as <code>.md</code> + <code>.eml</code>. Nothing is sent until you press Send on that email and confirm.</p>
-    <div class="card" id="mail-setup"></div>
+    <p class="sub">Saved in <code>./data/email_drafts/</code> as <code>.md</code> + <code>.eml</code>. You send them yourself from Gmail.</p>
     <div class="card">
       <h3 style="margin:0 0 8px;font-size:14px;">Jobs you can apply to by email</h3>
       <div id="email-jobs" style="max-height:300px;overflow-y:auto;"></div>
-    </div>
-    <h3 style="margin:16px 0 6px;font-size:14px;">Write to another address</h3>
-    <div class="card row">
-      <input id="em-to" placeholder="recruiter@company.com" style="min-width:200px;" />
-      <input id="em-company" placeholder="Company" />
-      <input id="em-role" placeholder="Role title" />
-      <select id="em-track"><option value="qa">QA (Manual)</option><option value="ba">Business Analyst</option></select>
-      <input id="em-url" placeholder="Posting URL (optional)" style="min-width:200px;" />
-      <button class="btn primary" onclick="createDraft()">Create Draft</button>
     </div>
     <div id="drafts-list"></div>
   </section>
@@ -337,7 +321,15 @@
   <!-- RESUMES -->
   <section id="tab-resumes" class="tab-pane hidden">
     <h1>Resumes & CVs</h1>
-    <p class="sub">View ATS PDFs, edit Markdown source CVs locally, and re-render crisp 1-page PDFs.</p>
+    <p class="sub">Add your resume, view the PDFs, and edit your CV text.</p>
+    <div class="card">
+      <h3 style="margin:0 0 4px;font-size:14px;">Add your resume (PDF)</h3>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">A new file replaces the old one for that job type. The old one is kept in <code>data/backup/resumes</code>.</div>
+      <div class="row">
+        <label class="btn primary">Add resume<input type="file" accept=".pdf" class="hidden" onchange="uploadResume('qa', this)" /></label>
+        <label class="btn primary">Add Business Analyst resume<input type="file" accept=".pdf" class="hidden" onchange="uploadResume('ba', this)" /></label>
+      </div>
+    </div>
     <div class="card">
       <h3 style="margin:0 0 8px;font-size:14px;">Generated ATS PDFs (<code>./resume/improved/</code>)</h3>
       <div class="row" id="improved-pdfs"></div>
@@ -357,28 +349,6 @@
     </div>
   </section>
 
-  <!-- PROGRESS -->
-  <section id="tab-progress" class="tab-pane hidden">
-    <h1>PROGRESS.md (Shareable Blueprint)</h1>
-    <p class="sub">Zero-PII blueprint synced directly from <code>./PROGRESS.md</code>.</p>
-    <div class="card"><pre class="doc" id="progress-doc">Loading...</pre></div>
-  </section>
-
-  <!-- GITHUB SYNC -->
-  <section id="tab-sync" class="tab-pane hidden">
-    <h1>GitHub Sync & Privacy Check</h1>
-    <p class="sub">Push your scripts, portal UI, starter config, and zero-PII <code>PROGRESS.md</code> safely while keeping all resumes and personal data strictly local.</p>
-    <div class="card" id="git-box">Loading git status...</div>
-    <div class="card">
-      <h3 style="margin:0 0 8px;font-size:14px;">Recommended First-Time Push Commands</h3>
-      <pre class="doc">git init
-git add .gitignore PROGRESS.md config/search.example.yml scripts/ portal/ extension/ start_portal.ps1 start_portal.sh
-git status   # Verify NO resume/, data/, profile.yml, search.yml, or .browser-profile/ appears!
-git commit -m "Add local AI job search portal and scripts"
-git remote add origin https://github.com/&lt;your-username&gt;/&lt;your-repo&gt;.git
-git push -u origin main</pre>
-    </div>
-  </section>
 </main>
 
 <div id="toast" class="toast hidden"></div>
@@ -418,8 +388,6 @@ document.querySelectorAll('nav button').forEach(btn => {
     if (tab === 'telegram') loadPdfs();
     if (tab === 'emails') { loadDrafts(); loadJobs(); }
     if (tab === 'resumes') loadResumes();
-    if (tab === 'progress') loadProgress();
-    if (tab === 'sync') loadGit();
   });
 });
 
@@ -443,7 +411,7 @@ async function loadOverview() {
   const cards = [
     ['Jobs To Apply', d.total_ranked, 'jobs', {}],
     ['Top Fits (>= 4.0)', d.top_matches, 'jobs', { 'f-min': '4' }],
-    ['Applied', c.Applied || 0, 'jobs', { 'f-status': 'Applied' }],
+    ['Applied', c.Applied || 0, 'apply', {}],
     ['Interviews', c.Interview || 0, 'jobs', { 'f-status': 'Interview' }],
     ['Applied by Email', d.emails_sent || '', 'emails', {}],
     ['Telegram PDFs', d.telegram_pdfs, 'telegram', {}],
@@ -534,7 +502,7 @@ async function loadJobs() {
   allJobs = d.jobs || [];
   renderSourceFilter();
   renderJobs();
-  renderQueue();
+  renderApplied();
   renderEmailJobs();
 }
 
@@ -564,43 +532,19 @@ function jobButtons(j, size = 'sm') {
     + (email ? `<button class="btn ${size}" onclick="quickDraft(${arg(email)}, ${arg(j.company || 'Company')}, ${arg(j.title || 'Role')}, ${arg(j.recommended_track || 'qa')}, ${arg(url)})">Draft Email</button>` : '');
 }
 
-// ---- Apply Today
-const later = [];      // put off with "Later", until the page is reloaded
-let lastChange = null; // for Undo
-
-function renderQueue() {
-  const track = document.getElementById('q-track').value;
-  const jobs = allJobs.filter(j => j.score >= 4 && !DONE.includes(j.status) && (!track || j.recommended_track === track))
-    .sort((a, b) => later.indexOf(a._key) - later.indexOf(b._key) || newestFirst(a, b));
-  document.getElementById('q-count').textContent = `${jobs.length} left`;
-  document.getElementById('q-undo').innerHTML = lastChange
-    ? `${esc(lastChange.title)}: ${esc(lastChange.status)}. <a href="#" onclick="undoChange();return false">Undo</a>` : '';
-  const j = jobs[0];
-  document.getElementById('q-card').innerHTML = !j
-    ? 'No top matches left. Look at the rest in <b>Jobs Explorer</b>, or run a new search from the Dashboard.'
-    : `<div class="row"><span class="badge b-high">${j.score.toFixed(2)}</span><span class="badge b-track">${j.recommended_track === 'ba' ? 'Use BA resume' : 'Use QA resume'}</span></div>
-      <h2 style="margin:10px 0 2px;font-size:19px;">${esc(j.title)}</h2>
-      <div style="font-size:13.5px;">${esc(j.company || 'Company not given')} · ${esc(j.location || (j.is_remote === 'True' ? 'Remote' : 'Location not given'))}</div>
-      <div style="font-size:12.5px;color:var(--muted);margin:4px 0 12px;">${postedText(j)} · ${esc(siteOf(j.source))}</div>
-      ${j.matched_skills ? `<div style="font-size:12.5px;margin-bottom:4px;"><b>Matches:</b> ${esc(j.matched_skills)}</div>` : ''}
-      ${j.missing_keywords ? `<div style="font-size:12.5px;color:var(--muted);"><b>Posting doesn't mention:</b> ${esc(j.missing_keywords)}</div>` : ''}
-      <div class="row" style="margin-top:16px;">${jobButtons(j, '')}</div>
-      <div class="row" style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);">
-        <button class="btn primary" onclick="updateJob(${arg(j._key)}, 'Applied')">I applied</button>
-        <button class="btn" onclick="updateJob(${arg(j._key)}, 'Skip')">Skip</button>
-        <button class="btn" onclick="putOff(${arg(j._key)})">Later</button>
-      </div>`;
-}
-
-function putOff(key) {
-  if (later.includes(key)) later.splice(later.indexOf(key), 1);
-  later.push(key);
-  renderQueue();
-}
-
-async function undoChange() {
-  const c = lastChange;
-  if (c && await updateJob(c.key, c.before)) { lastChange = null; renderQueue(); }
+// ---- Applied Today
+function renderApplied() {
+  const today = new Date().toLocaleDateString('en-CA');
+  const applied = allJobs.filter(j => j.status === 'Applied' || j.status === 'Interview')
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  const group = (name, jobs) => `<div class="card"><h3 style="margin:0 0 6px;font-size:14px;">${name} (${jobs.length})</h3>${jobs.map(j => `
+    <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);">
+      <div style="font-size:13px;"><strong>${esc(j.title)}</strong> ${esc(j.company || '')}
+        <div style="color:var(--muted);font-size:11.5px;">${esc(j.location || 'Location not given')} · ${esc(siteOf(j.source))} · applied ${esc(j.updated_at || 'date not saved')}</div></div>
+      <select onchange='updateJob(${arg(j._key)}, this.value)'>${['New','Applied','Interview','Rejected','Skip'].map(o => `<option ${j.status===o?'selected':''}>${o}</option>`).join('')}</select>
+    </div>`).join('') || '<span style="font-size:12.5px;color:var(--muted);">None yet.</span>'}</div>`;
+  const isToday = j => String(j.updated_at).startsWith(today);
+  document.getElementById('applied-list').innerHTML = group('Today', applied.filter(isToday)) + group('Earlier', applied.filter(j => !isToday(j)));
 }
 
 // ---- Jobs counted as applied because they were opened.
@@ -804,12 +748,12 @@ async function updateJob(key, status) {
   if (!res.ok) { toast('Status not saved. Try again.'); return false; }
   const j = allJobs.find(x => x._key === key);
   if (j) {
-    lastChange = { key, title: j.title, status, before: j.status };
     j.status = status;
+    j.updated_at = new Date().toLocaleDateString('en-CA') + ' ' + new Date().toTimeString().slice(0, 5);
   }
   setOpened(openedJobs().filter(o => o.key !== key)); askSubmitted(); // a chosen status ends the Undo offer
   renderJobs();
-  renderQueue();
+  renderApplied();
   toast(`Status: ${status}`);
   return true;
 }
@@ -956,12 +900,9 @@ dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
 dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); uploadFiles(e.dataTransfer.files); });
 
 let shownDrafts = [];
-let sender = '';
 async function loadDrafts() {
   const d = await (await fetch('/api/drafts')).json();
   shownDrafts = d.drafts || [];
-  sender = d.sender || '';
-  renderMailSetup();
   renderEmailJobs();
   document.getElementById('drafts-list').innerHTML = shownDrafts.map((x, i) => {
     const body = x.content.slice(x.content.indexOf('---\n') + 4).trim();
@@ -975,8 +916,7 @@ async function loadDrafts() {
       <textarea id="em-body-${i}" style="width:100%;height:200px;" ${lock}>${esc(body)}</textarea>
       <div class="row" style="margin-top:8px;">
         ${x.sent ? (x.sent.how === 'gmail' ? `<button class="btn sm" onclick="markSent(${i}, false)">I did not send it</button>` : '')
-          : `${sender ? `<button class="btn sm success" onclick="sendDraft(${i}, this)">Send now</button>` : ''}
-             <button class="btn sm primary" onclick="openGmail(editedDraft(${i}))">Open in Gmail</button>
+          : `<button class="btn sm primary" onclick="openGmail(editedDraft(${i}))">Open in Gmail</button>
              <button class="btn sm" onclick="markSent(${i}, true)">I sent it in Gmail</button>`}
         ${x.eml_name ? `<a class="btn sm" href="/files/drafts/${encodeURIComponent(x.eml_name)}">Download .eml</a>` : ''}
       </div>
@@ -991,26 +931,11 @@ function editedDraft(i) {
     content: `${x.content.slice(0, x.content.indexOf('---\n'))}---\n\n${document.getElementById(`em-body-${i}`).value}` };
 }
 
-function renderMailSetup() {
-  document.getElementById('mail-setup').innerHTML = sender
-    ? `<span style="font-size:12.5px;">Sending from <b>${esc(sender)}</b></span> <button class="btn sm" onclick="saveMail('', '')">Remove</button>`
-    : `<h3 style="margin:0 0 4px;font-size:14px;">Send from here (optional)</h3>
-      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Needs a Gmail <b>app password</b>, not your normal one. Create it at
-        <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> (2-Step Verification must be on).
-        It is saved on this computer in the <code>data</code> folder. Without it, use Open in Gmail.</div>
-      <div class="row"><input id="mail-address" placeholder="you@gmail.com" /><input id="mail-password" type="password" placeholder="App password" autocomplete="off" />
-        <button class="btn primary" onclick="saveMail(document.getElementById('mail-address').value, document.getElementById('mail-password').value)">Save</button></div>`;
-}
-
 async function postMail(path, body) {
   const res = await fetch(path, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
   const d = await res.json();
   if (!res.ok) toast(res.status === 404 && !d.error ? OLD_PORTAL : d.error || 'Error');
   return res.ok ? d : null;
-}
-
-async function saveMail(address, password) {
-  if (await postMail('/api/mail/settings', { address, password })) { toast(address ? 'Sending is set up.' : 'Removed.'); loadDrafts(); }
 }
 
 // The job behind a sent email counts as applied.
@@ -1033,38 +958,23 @@ async function markSent(i, sent) {
   afterSent(sent ? shownDrafts[i].name : '');
 }
 
-async function sendDraft(i, button) {
-  const x = editedDraft(i);
-  if (!confirm(`Send this email now?\n\nTo: ${x.to}\nSubject: ${x.subject}\nFrom: ${sender}\nResume attached.`)) return;
-  button.disabled = true;
-  const d = await postMail('/api/draft/send', { name: x.name, subject: x.subject, body: document.getElementById(`em-body-${i}`).value });
-  if (!d) { button.disabled = false; return; }
-  toast('Email sent.');
-  setMails(openedMails().filter(m => m.name !== x.name));
-  askSubmitted();
-  afterSent(x.name);
-}
-
-async function createDraft() {
-  const body = {
-    to: document.getElementById('em-to').value.trim(),
-    company: document.getElementById('em-company').value.trim(),
-    role: document.getElementById('em-role').value.trim(),
-    track: document.getElementById('em-track').value,
-    url: document.getElementById('em-url').value.trim(),
-  };
-  const res = await fetch('/api/draft/create', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
-  const d = await res.json();
-  if (!res.ok) { toast(d.error || 'Error'); return; }
-  toast('Draft created (NOT sent)!');
-  loadDrafts();
-}
-
 async function loadResumes() {
   resumeData = await (await fetch('/api/resumes')).json();
   document.getElementById('improved-pdfs').innerHTML = (resumeData.improved || []).map(f => `<a class="btn primary" href="/files/improved/${encodeURIComponent(f)}" target="_blank">${esc(f)}</a>`).join('') || '<span style="color:var(--muted)">None yet</span>';
   document.getElementById('original-pdfs').innerHTML = (resumeData.originals || []).map(f => `<a class="btn" href="/files/original/${encodeURIComponent(f)}" target="_blank">${esc(f)}</a>`).join('') || '<span style="color:var(--muted)">None</span>';
   showSelectedCv();
+  document.getElementById('resume-bar').classList.toggle('hidden', Boolean((resumeData.improved || []).length));
+}
+
+async function uploadResume(track, input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  const res = await fetch(`/api/resume/upload?track=${track}&name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { toast(d.error || OLD_PORTAL); return; }
+  toast(`Resume added: ${d.name}`);
+  loadResumes();
 }
 
 function showSelectedCv() {
@@ -1081,6 +991,7 @@ async function saveCv() {
 
 async function renderCv() {
   const name = document.getElementById('cv-select').value;
+  if (!confirm('This makes a new PDF from the text below and replaces the resume PDF for this job type. Continue?')) return;
   await saveCv();
   const res = await fetch('/api/cv/render', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ name }) });
   const d = await res.json();
@@ -1091,23 +1002,8 @@ async function renderCv() {
   }
 }
 
-async function loadProgress() {
-  const d = await (await fetch('/api/progress')).json();
-  document.getElementById('progress-doc').textContent = d.markdown || 'PROGRESS.md not found';
-}
-
-async function loadGit() {
-  const d = await (await fetch('/api/git')).json();
-  document.getElementById('git-box').innerHTML = `
-    <div><strong>.gitignore Privacy Shield:</strong> <span class="badge ${d.gitignore_ok?'b-high':'b-mid'}">${d.gitignore_ok?'PRESENT (protects resumes, data & profile)':'MISSING!'}</span></div>
-    <div style="margin-top:8px;"><strong>Git Repo:</strong> ${d.is_repo ? `Initialized (branch: <code>${esc(d.branch)}</code>)` : 'Not initialized yet'}</div>
-    ${d.remote ? `<div style="margin-top:6px;"><strong>Remote:</strong><pre class="doc">${esc(d.remote)}</pre></div>` : ''}
-    <div style="margin-top:8px;"><strong>Status:</strong><pre class="doc">${esc(d.status || 'Working tree clean')}</pre></div>
-  `;
-}
-
 // A reload keeps the page you were on: the tab is in the address, filters and scroll are remembered.
-const KEPT = ['f-q', 'f-track', 'f-status', 'f-posted', 'f-sort', 'f-min', 'q-track'];
+const KEPT = ['f-q', 'f-track', 'f-status', 'f-posted', 'f-sort', 'f-min'];
 document.querySelectorAll('nav button').forEach(b => b.addEventListener('click', () => history.replaceState(null, '', '#' + b.dataset.tab)));
 window.addEventListener('pagehide', () => sessionStorage.setItem('pageState', JSON.stringify({
   values: Object.fromEntries(KEPT.map(id => [id, document.getElementById(id).value])),
@@ -1120,7 +1016,7 @@ function restorePage() {
   let s = null;
   try { s = JSON.parse(sessionStorage.getItem('pageState')); } catch {}
   if (s) {
-    for (const [id, value] of Object.entries(s.values)) document.getElementById(id).value = value;
+    for (const id of KEPT) document.getElementById(id).value = s.values[id];
     document.getElementById('f-direct').checked = s.direct;
     s.hidden.forEach(x => hiddenSources.add(x));
   }

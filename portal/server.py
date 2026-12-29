@@ -48,7 +48,6 @@ RESUME_DIR = ROOT / "resume"
 IMPROVED_DIR = RESUME_DIR / "improved"
 CAREER_OPS_DIR = ROOT / "career-ops"
 EXTENSION_PROFILE_JSON = DATA_DIR / "extension_profile.json"
-PROGRESS_MD = ROOT / "PROGRESS.md"
 LOGINS_JSON = DATA_DIR / "logins.json"
 LOGINS_CONFIRMED_JSON = DATA_DIR / "logins_confirmed.json"
 BROWSER_LOG = DATA_DIR / "job_browser.log"
@@ -243,6 +242,32 @@ def list_drafts() -> list[dict[str, Any]]:
     return out
 
 
+def save_resume(track: str, filename: str, body: bytes) -> str:
+    """Put an uploaded PDF in resume/improved, named so that its track is found."""
+    IMPROVED_DIR.mkdir(parents=True, exist_ok=True)
+    backup = DATA_DIR / "backup" / "resumes"
+    for old in IMPROVED_DIR.glob("*.pdf"):
+        if re.search(rf"(^|[_ -]){track}([_ .-])", old.name, re.I):
+            backup.mkdir(parents=True, exist_ok=True)
+            old.replace(backup / f"{datetime.now():%Y%m%d_%H%M%S}_{old.name}")
+    stem = SAFE_FILENAME_RE.sub("_", Path(filename).stem)
+    stem = re.sub(r"(?i)(?<![a-z])(qa|ba|resume)(?![a-z])", "", stem)
+    stem = re.sub(r"[_ .-]+", "_", stem).strip("_") or "My"
+    name = f"{stem[:60]}_{track.upper()}_Resume.pdf"
+    (IMPROVED_DIR / name).write_bytes(body)
+    # Claude answers form questions from the CV text; make it if there is none yet.
+    cv = CAREER_OPS_DIR / ("cv.md" if track == "qa" else "cv-ba.md")
+    if not cv.exists():
+        try:
+            from pypdf import PdfReader
+            text = "\n".join(p.extract_text() or "" for p in PdfReader(IMPROVED_DIR / name).pages).strip()
+            if text:
+                cv.write_text(text + "\n", encoding="utf-8")
+        except Exception as error:  # the resume is saved either way
+            print(f"Could not read the text of {name}: {error}")
+    return name
+
+
 def list_resumes() -> dict[str, Any]:
     originals = sorted(p.name for p in RESUME_DIR.glob("*.pdf")) if RESUME_DIR.exists() else []
     improved = sorted(p.name for p in IMPROVED_DIR.glob("*.pdf")) if IMPROVED_DIR.exists() else []
@@ -352,22 +377,6 @@ def load_extension_profile() -> dict[str, Any]:
             "ba": extract_summary("cv-ba.md"),
         },
         "updated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
-    }
-
-
-def get_git_status() -> dict[str, Any]:
-    is_repo = (ROOT / ".git").exists()
-    if not is_repo:
-        return {"is_repo": False, "branch": "", "status": "Not initialized yet. Run: git init", "remote": "", "gitignore_ok": (ROOT / ".gitignore").exists()}
-    def run_git(args: list[str]) -> str:
-        res = subprocess.run(["git", *args], cwd=str(ROOT), capture_output=True, text=True, timeout=10)
-        return (res.stdout or res.stderr or "").strip()
-    return {
-        "is_repo": True,
-        "branch": run_git(["branch", "--show-current"]),
-        "status": run_git(["status", "--short"]),
-        "remote": run_git(["remote", "-v"]),
-        "gitignore_ok": (ROOT / ".gitignore").exists(),
     }
 
 
@@ -523,7 +532,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/drafts":
-            self.send_json({"drafts": list_drafts(), "sender": mailer.address()})
+            self.send_json({"drafts": list_drafts()})
             return
 
         if path == "/api/resumes":
@@ -546,11 +555,6 @@ class PortalHandler(BaseHTTPRequestHandler):
             self.send_json({"pdfs": list_telegram_pdfs()})
             return
 
-        if path == "/api/progress":
-            text = PROGRESS_MD.read_text(encoding="utf-8", errors="replace") if PROGRESS_MD.exists() else ""
-            self.send_json({"markdown": text})
-            return
-
         if path == "/api/profile":
             self.send_json(load_extension_profile())
             return
@@ -563,10 +567,6 @@ class PortalHandler(BaseHTTPRequestHandler):
         if path == "/api/apply_url":
             url = (parse_qs(parsed.query).get("url") or [""])[0]
             self.send_json({"url": apply_url(url) if url.startswith(("http://", "https://")) else ""})
-            return
-
-        if path == "/api/git":
-            self.send_json(get_git_status())
             return
 
         if path == "/api/task/status":
@@ -649,27 +649,17 @@ class PortalHandler(BaseHTTPRequestHandler):
                            400 if error else 200)
             return
 
-        if path in ("/api/mail/settings", "/api/draft/send", "/api/draft/sent"):
+        if path == "/api/draft/sent":
             # Only this portal's own page: not another website, a script or a browser extension.
             if not re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
                 self.send_json({"error": "Use the portal page for this"}, 403)
                 return
             data = self.read_json()
-            if path == "/api/mail/settings":
-                error = mailer.save_settings(str(data.get("address") or ""), str(data.get("password") or ""))
-                self.send_json({"error": error} if error else {"ok": True, "sender": mailer.address()}, 400 if error else 200)
-                return
             draft = next((d for d in list_drafts() if d["name"] == data.get("name")), None)
             if not draft:
                 self.send_json({"error": "Draft not found"}, 404)
                 return
-            if path == "/api/draft/sent":
-                mailer.mark_sent(draft["name"], draft["to"], "gmail", bool(data.get("sent", True)))
-            else:
-                error = mailer.send(DRAFTS_DIR / draft["eml_name"], draft["name"], str(data.get("subject") or ""), str(data.get("body") or ""))
-                if error:
-                    self.send_json({"error": error}, 400)
-                    return
+            mailer.mark_sent(draft["name"], draft["to"], "gmail", bool(data.get("sent", True)))
             self.send_json({"ok": True, "url": draft["url"]})
             return
 
@@ -766,6 +756,23 @@ class PortalHandler(BaseHTTPRequestHandler):
                 [["node", str(ROOT / "scripts" / "render_cv_pdf.mjs"), "--in", f"career-ops/{name}", "--out", out_rel]],
             )
             self.send_json({"ok": ok, "message": msg}, 200 if ok else 409)
+            return
+
+        if path == "/api/resume/upload":
+            if not re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
+                self.send_json({"error": "Use the portal page for this"}, 403)
+                return
+            qs = parse_qs(parsed.query)
+            track = (qs.get("track") or [""])[0]
+            length = int(self.headers.get("Content-Length") or 0)
+            if track not in ("qa", "ba") or length <= 0 or length > 10 * 1024 * 1024:
+                self.send_json({"error": "Choose a PDF smaller than 10 MB."}, 400)
+                return
+            body = self.rfile.read(length)
+            if not body.startswith(b"%PDF"):
+                self.send_json({"error": "That file is not a PDF."}, 400)
+                return
+            self.send_json({"ok": True, "name": save_resume(track, (qs.get("name") or ["My"])[0], body)})
             return
 
         if path == "/api/telegram_pdf/upload":

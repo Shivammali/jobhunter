@@ -243,6 +243,8 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 38 | Open and Apply & Fill move the job to Applied at once, with Undo, instead of asking "Did you submit?" | Needs check | "All Statuses" filter removed, so applied jobs show only under Applied |
 | 39 | A browser reload keeps the tab, job filters and scroll position | Done | |
 | 40 | Email drafts use your own wording from `data/email_templates/qa.txt` or `ba.txt`, if present | Done | Without the file, the built-in text is used |
+| 41 | README: step-by-step setup for a first-time user, and what needs Claude | Done | |
+| 42 | Portal: Jobs Explorer second in the menu, "Applied Today" list replaces the Apply Today queue, resume upload with a reminder, PROGRESS.md and GitHub Sync pages and in-portal email sending removed | Done | The user sends email from Gmail |
 
 ---
 
