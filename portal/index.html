@@ -700,7 +700,14 @@ async function updateJob(key, status) {
   return true;
 }
 
-const collectTelegram = () => postJson('/api/telegram/login_collect', {});
+// The page is read fresh from disk, but a portal left running keeps its old code.
+const OLD_PORTAL = 'An old copy of the portal is still running. Restart your computer, then double-click START.bat.';
+
+async function collectTelegram() {
+  const res = await fetch('/api/telegram/login_collect', { method: 'POST' });
+  const d = await res.json();
+  toast(res.status === 404 ? OLD_PORTAL : d.message || d.error);
+}
 
 async function launchNaukriLogin() {
   const res = await fetch('/api/naukri/login_collect', { method: 'POST' });
@@ -747,7 +754,9 @@ async function loadLogins() {
   document.getElementById('login-log').textContent = d.log.join('\n');
   telegramReady = d.sites.some(s => s.id === 'telegram' && s.logged_in);
   document.getElementById('telegram-btn').textContent = telegramReady ? 'Get Telegram jobs' : 'Log in to Telegram';
-  document.getElementById('telegram-text').textContent = telegramReady ? 'Signed in to Telegram.'
+  const old = !d.sites.some(s => s.id === 'telegram');
+  document.getElementById('telegram-btn').disabled = old;
+  document.getElementById('telegram-text').textContent = old ? OLD_PORTAL : telegramReady ? 'Signed in to Telegram.'
     : 'Sign in to Telegram once to get jobs from your groups. Everything after that is automatic.';
   if (rankedAt && d.ranked_at !== rankedAt) { loadJobs(); loadOverview(); toast('New jobs added.'); }
   rankedAt = d.ranked_at;
