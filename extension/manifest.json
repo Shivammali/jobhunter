@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Job Search Autofill (Human-in-the-Loop)",
-  "version": "1.5.0",
+  "version": "1.7.0",
   "description": "Pre-fill ANY job application form from your local CV/profile & custom Q&A bank. Strictly NEVER auto-submits.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["<all_urls>"],

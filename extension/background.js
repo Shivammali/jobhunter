@@ -208,12 +208,44 @@ async function attachToGmail(resume) {
   return shown ? '' : 'Gmail did not accept the file';
 }
 
-async function gmailDraft(url, track) {
+// Watches the compose window and reports only a real send: the user presses Send (or Ctrl+Enter)
+// and Gmail then closes the message. It never presses anything itself.
+function watchSend(name, portalTab) {
+  let pressed = false;
+  let told = false;
+  const tell = () => {
+    if (told) return;
+    told = true;
+    chrome.runtime.sendMessage({ type: 'mailSent', name, portalTab });
+  };
+  const onSend = () => {
+    if (pressed || told) return;
+    pressed = true;
+    const open = () => document.querySelector('input[name=subjectbox]');
+    const had = Boolean(open());
+    let tries = 0;
+    const timer = setInterval(() => {
+      const gone = (had && !open()) || /\b(message sent|your message has been sent)\b/i.test(document.body.innerText);
+      if (gone) tell();
+      if (gone || ++tries > 40) { clearInterval(timer); pressed = false; } // still open: it was not sent
+    }, 500);
+  };
+  document.addEventListener('click', (e) => {
+    const button = e.target.closest?.('[role=button], button');
+    const label = button && (button.getAttribute('data-tooltip') || button.getAttribute('aria-label') || button.textContent);
+    if (e.isTrusted && /^\s*send\b(?!\s*feedback)/i.test(label || '')) onSend();
+  }, true);
+  document.addEventListener('keydown', (e) => { if (e.isTrusted && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) onSend(); }, true);
+  addEventListener('pagehide', () => { if (pressed) tell(); }); // Gmail closed the window after sending
+}
+
+async function gmailDraft(url, track, name, portalTab) {
   if (!url.startsWith('https://mail.google.com/mail/')) return;
   const res = await fetch(`${PORTAL_URL}/api/resume_data?track=${track}`, { cache: 'no-store' });
   const resume = await res.json();
   const { id: tabId } = await chrome.tabs.create({ url });
   await loaded(tabId);
+  if (name) await chrome.scripting.executeScript({ target: { tabId }, func: watchSend, args: [name, portalTab] });
   const [r] = resume.b64
     ? await chrome.scripting.executeScript({ target: { tabId }, world: 'MAIN', func: attachToGmail, args: [resume] })
     : [{ result: 'the portal has no resume for this track' }];
@@ -234,7 +266,10 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     openAndFill(msg.url, msg.track === 'ba' ? 'ba' : 'qa').catch((e) => report({ state: 'error', error: e.message }));
   }
   if (msg.type === 'gmailDraft' && sender.url?.startsWith(`${PORTAL_URL}/`)) {
-    gmailDraft(msg.url, msg.track === 'ba' ? 'ba' : 'qa').catch((e) => report({ state: 'error', error: e.message }));
+    gmailDraft(msg.url, msg.track === 'ba' ? 'ba' : 'qa', msg.name, sender.tab?.id).catch((e) => report({ state: 'error', error: e.message }));
+  }
+  if (msg.type === 'mailSent' && sender.tab?.url?.startsWith('https://mail.google.com/') && msg.portalTab) {
+    chrome.tabs.sendMessage(msg.portalTab, { type: 'mailSent', name: msg.name }).catch(() => {}); // portal closed: it asks later
   }
   if (msg.type === 'aiFill') run(msg.tabId, msg.frameIds, msg.track).catch((e) => report({ state: 'error', error: e.message }));
 });

@@ -17,6 +17,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 UNKNOWN_MD = ROOT / "data" / "unknown_values.md"
 MODEL = "claude-opus-5-6"
+# Claude's answers, kept so the normal pre-fill can reuse them. {"question": "answer"}; safe to edit by hand.
+SAVED_JSON = ROOT / "data" / "claude_answers.json"
+# Not reused: written for one job or country, about another person or place, or already in the profile.
+ONE_OFF_RE = re.compile(
+    r"why|cover\s*letter|tell\s+us|describe|explain|hear\s+about|referr|referee|reference|sponsor|authori[sz]|visa|"
+    r"name|e-?mail|phone|mobile|company|employer|school|college|universit|date|\b(our|us|we|this)\b|"
+    r"previously|worked\s+(at|for)|applied\s+(to|at|for)", re.I)
 SENSITIVE_RE = re.compile(
     r"aadhaa?r|\bpan\b|passport|bank|account\s*no|ifsc|\buan\b|date\s*of\s*birth|\bdob\b|gender|legal\s*sex|pronoun|"
     r"marital|caste|category|religion|disabilit|\bbond\b|service\s*agreement|captcha|\botp\b|verification\s*code|password", re.I)
@@ -136,6 +143,38 @@ def record_unknown(questions: list[str], company: str) -> None:
             UNKNOWN_MD.write_text(text + heading + "".join(f"- {q} Answer:\n" for q in new), encoding="utf-8")
 
 
+def norm(label: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", label.lower()).split())
+
+
+def saved_answers() -> dict[str, str]:
+    try:
+        data = json.loads(read(SAVED_JSON) or "{}")
+        return {str(k): str(v) for k, v in data.items() if str(v).strip()}
+    except (ValueError, AttributeError):
+        return {}
+
+
+def record_answers(answers: list[dict], fields: list[dict]) -> None:
+    """Keep the answers that will still be true on another form."""
+    by_id = {f["id"]: f for f in fields}
+    labels = [norm(str(f.get("label", ""))) for f in fields]
+    with UNKNOWN_LOCK:
+        have = {norm(k): (k, v) for k, v in saved_answers().items()}
+        for a in answers:
+            field = by_id[a["id"]]
+            label = str(field.get("label", "")).strip()
+            key = norm(label)
+            # A label used twice on one page is a repeating row (e.g. each past job).
+            if (len(key) < 4 or labels.count(key) > 1 or field.get("type") == "textarea"
+                    or len(a["value"]) > 100 or ONE_OFF_RE.search(label)):
+                continue
+            have[key] = (label, a["value"])
+        if have:
+            SAVED_JSON.parent.mkdir(parents=True, exist_ok=True)
+            SAVED_JSON.write_text(json.dumps(dict(have.values()), ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def start(data: dict, profile: dict) -> str:
     """Run one form in the background; the extension polls JOBS[id]."""
     job_id = uuid.uuid4().hex
@@ -147,6 +186,7 @@ def start(data: dict, profile: dict) -> str:
         try:
             result = checked(ask_claude(page, fields, data.get("track", "qa"), profile), fields)
             record_unknown([u["question"] for u in result["unknown"]], page["title"][:80] or page["url"])
+            record_answers(result["answers"], fields)
             JOBS[job_id] = {"state": "done", **result}
         except Exception as error:  # reported to the popup
             JOBS[job_id] = {"state": "error", "error": str(error)[:300]}

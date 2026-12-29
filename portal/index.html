@@ -70,7 +70,9 @@
   h1 { font-size: 20px; margin: 0 0 4px; }
   .sub { color: var(--muted); font-size: 13px; margin: 0 0 18px; }
   .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 18px; }
-  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .kpi { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; text-align: left; font-family: inherit; cursor: pointer; }
+  .kpi:hover { border-color: var(--accent); }
+  .kpi .val { min-height: 29px; }
   .kpi .lbl { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
   .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
@@ -252,8 +254,10 @@
         <option value="date">Newest first</option>
       </select>
       <label style="font-size:12px;"><input type="checkbox" id="f-direct" onchange="renderJobs()" /> No-login forms only</label>
-      <label style="font-size:12px;">Min Score <input id="f-min" type="number" step="0.1" value="0" style="width:60px;" oninput="renderJobs()" /></label>
-      <button class="btn" onclick="loadJobs()">Refresh</button>
+      <span style="display:inline-flex;align-items:stretch;border:1px solid #cbd5e1;border-radius:8px;overflow:hidden;background:#fff;">
+        <label style="font-size:12px;display:flex;align-items:center;gap:6px;padding-left:10px;margin:0;">Min Score <input id="f-min" type="number" step="0.1" value="0" style="width:60px;border:0;border-radius:0;margin:0;" oninput="renderJobs()" /></label>
+        <button class="btn" style="border:0;border-left:1px solid #cbd5e1;border-radius:0;margin:0;" onclick="loadJobs()">Refresh</button>
+      </span>
     </div>
     <div class="card">
       <div class="row" style="margin-bottom:8px;">
@@ -303,7 +307,13 @@
   <!-- EMAIL DRAFTS -->
   <section id="tab-emails" class="tab-pane hidden">
     <h1>Recruiter Email Drafts (Draft-Only)</h1>
-    <p class="sub">Saved in <code>./data/email_drafts/</code> as <code>.md</code> + <code>.eml</code>. Nothing is ever sent automatically.</p>
+    <p class="sub">Saved in <code>./data/email_drafts/</code> as <code>.md</code> + <code>.eml</code>. Nothing is sent until you press Send on that email and confirm.</p>
+    <div class="card" id="mail-setup"></div>
+    <div class="card">
+      <h3 style="margin:0 0 8px;font-size:14px;">Jobs you can apply to by email</h3>
+      <div id="email-jobs" style="max-height:300px;overflow-y:auto;"></div>
+    </div>
+    <h3 style="margin:16px 0 6px;font-size:14px;">Write to another address</h3>
     <div class="card row">
       <input id="em-to" placeholder="recruiter@company.com" style="min-width:200px;" />
       <input id="em-company" placeholder="Company" />
@@ -397,24 +407,41 @@ document.querySelectorAll('nav button').forEach(btn => {
     if (tab === 'questions') loadQuestions();
     if (tab === 'jobs') loadJobs();
     if (tab === 'telegram') loadPdfs();
-    if (tab === 'emails') loadDrafts();
+    if (tab === 'emails') { loadDrafts(); loadJobs(); }
     if (tab === 'resumes') loadResumes();
     if (tab === 'progress') loadProgress();
     if (tab === 'sync') loadGit();
   });
 });
 
+function openTab(tab) { document.querySelector(`nav [data-tab="${tab}"]`).click(); }
+
+// A dashboard number opens the list behind it, with the other filters cleared.
+function openCard(tab, filters) {
+  if (tab === 'jobs') {
+    const all = { 'f-q': '', 'f-track': '', 'f-status': '', 'f-posted': '', 'f-min': '0', ...filters };
+    for (const [id, value] of Object.entries(all)) document.getElementById(id).value = value;
+    document.getElementById('f-direct').checked = false;
+    hiddenSources.clear();
+  }
+  openTab(tab);
+}
+
 async function loadOverview() {
   const d = await (await fetch('/api/overview')).json();
   const c = d.status_counts || {};
-  document.getElementById('kpi-grid').innerHTML = [
-    ['Ranked Jobs', d.total_ranked],
-    ['Top Fits (>= 4.0)', d.top_matches],
-    ['Applied', c.Applied || 0],
-    ['Interviews', c.Interview || 0],
-    ['Email Drafts', d.draft_emails],
-    ['Telegram PDFs', d.telegram_pdfs],
-  ].map(([l, v]) => `<div class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></div>`).join('');
+  // [label, number, tab to open, filters to set there]
+  const cards = [
+    ['Ranked Jobs', d.total_ranked, 'jobs', {}],
+    ['Top Fits (>= 4.0)', d.top_matches, 'jobs', { 'f-min': '4' }],
+    ['Applied', c.Applied || 0, 'jobs', { 'f-status': 'Applied' }],
+    ['Interviews', c.Interview || 0, 'jobs', { 'f-status': 'Interview' }],
+    ['Applied by Email', d.emails_sent || '', 'emails', {}],
+    ['Telegram PDFs', d.telegram_pdfs, 'telegram', {}],
+  ];
+  const grid = document.getElementById('kpi-grid');
+  grid.innerHTML = cards.map(([l, v]) => `<button class="kpi"><div class="lbl">${l}</div><div class="val">${v}</div></button>`).join('');
+  grid.querySelectorAll('button').forEach((el, i) => el.addEventListener('click', () => openCard(cards[i][2], cards[i][3])));
   updateTaskUI(d.task);
 }
 
@@ -499,6 +526,7 @@ async function loadJobs() {
   renderSourceFilter();
   renderJobs();
   renderQueue();
+  renderEmailJobs();
 }
 
 // ---- Shared by the queue and the job list
@@ -576,8 +604,31 @@ function markOpened(key) {
   setOpened([...openedJobs().filter(o => o.key !== key), { key, title: j.title, company: j.company }]);
 }
 
+// The portal cannot see Gmail, so it asks whether the email was sent.
+const openedMails = () => { try { return JSON.parse(localStorage.getItem('openedMails')) || []; } catch { return []; } };
+const setMails = (list) => localStorage.setItem('openedMails', JSON.stringify(list));
+
+async function answerMail(name, sent) {
+  if (sent) {
+    const d = await postMail('/api/draft/sent', { name, sent: true });
+    if (!d) return;
+    await afterSent(d.url);
+    toast('Counted under Applied by Email.');
+  }
+  setMails(openedMails().filter(m => m.name !== name));
+  askSubmitted();
+}
+
 function askSubmitted() {
   const bar = document.getElementById('submitted-bar');
+  const mail = openedMails()[0];
+  if (mail) {
+    bar.classList.remove('hidden');
+    bar.innerHTML = `<span style="flex:1;">Did you send the email to <b>${esc(mail.to)}</b>?</span>
+      <button class="btn sm primary" onclick="answerMail(${arg(mail.name)}, true)">Yes, sent</button>
+      <button class="btn sm" onclick="answerMail(${arg(mail.name)}, false)">Not sent</button>`;
+    return;
+  }
   const o = openedJobs()[0];
   bar.classList.toggle('hidden', !o);
   if (!o) return;
@@ -593,6 +644,10 @@ async function answerSubmitted(key, status) {
   askSubmitted();
 }
 window.addEventListener('focus', askSubmitted);
+// Sent from the Gmail window, as seen by the extension: count it without asking.
+window.addEventListener('message', (e) => {
+  if (e.source === window && e.origin === location.origin && e.data?.type === 'aijsMailSent') answerMail(String(e.data.name), true);
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) askSubmitted(); });
 
 // ---- Saved Questions
@@ -771,9 +826,10 @@ function gmailUrl(draft) {
 // With the extension, the resume is attached too. A plain link cannot carry a file.
 const canAttach = () => document.documentElement.dataset.aijsGmail === '1';
 function openGmail(draft, win) {
+  setMails([{ name: draft.name, to: draft.to }, ...openedMails().filter(m => m.name !== draft.name)]);
   const track = draft.content.match(/\*\*Track:\*\* `(qa|ba)`/)?.[1] || 'qa';
   if (canAttach()) {
-    window.postMessage({ type: 'aijsGmailDraft', url: gmailUrl(draft), track }, location.origin);
+    window.postMessage({ type: 'aijsGmailDraft', url: gmailUrl(draft), track, name: draft.name }, location.origin);
     toast('Opening Gmail and attaching the resume. Send it yourself.');
     return;
   }
@@ -793,6 +849,24 @@ async function quickDraft(to, company, role, track, url) {
   if (!res.ok) { if (win) win.close(); toast(d.error || 'Error'); return; }
   const { drafts } = await (await fetch('/api/drafts')).json();
   openGmail(drafts[0], win);
+  loadDrafts(); // so "I sent it in Gmail" is there when you come back
+}
+
+// Jobs that gave a recruiter address and have no draft yet.
+function renderEmailJobs() {
+  const box = document.getElementById('email-jobs');
+  const drafted = new Set(shownDrafts.map(d => `${d.to}|${d.url}`.toLowerCase()));
+  const jobs = allJobs.filter(j => j.emails && !DONE.includes(j.status))
+    .filter(j => !drafted.has(`${j.emails.split(',')[0].trim()}|${j.job_url.startsWith('http') ? j.job_url : ''}`.toLowerCase()))
+    .sort(newestFirst);
+  box.innerHTML = jobs.map(j => {
+    const to = j.emails.split(',')[0].trim();
+    return `<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);">
+      <div style="font-size:12.5px;"><span class="badge ${j.score >= 4 ? 'b-high' : 'b-mid'}">${j.score.toFixed(2)}</span> <strong>${esc(j.title)}</strong> ${esc(j.company || '')}
+        <div style="color:var(--muted);">${esc(to)} · ${postedText(j)}</div></div>
+      <button class="btn sm" onclick="quickDraft(${arg(to)}, ${arg(j.company || 'Company')}, ${arg(j.title || 'Role')}, ${arg(j.recommended_track || 'qa')}, ${arg(j.job_url.startsWith('http') ? j.job_url : '')})">Draft Email</button>
+    </div>`;
+  }).join('') || '<span style="font-size:12.5px;color:var(--muted);">No new jobs with a recruiter email.</span>';
 }
 
 async function loadPdfs() {
@@ -817,22 +891,89 @@ dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
 dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); uploadFiles(e.dataTransfer.files); });
 
 let shownDrafts = [];
+let sender = '';
 async function loadDrafts() {
   const d = await (await fetch('/api/drafts')).json();
-  const box = document.getElementById('drafts-list');
-  box.innerHTML = (d.drafts || []).length
-    ? (shownDrafts = d.drafts).map((x, i) => `<div class="card">
-        <div class="row" style="justify-content:space-between;margin-bottom:6px;">
-          <div><strong>${esc(x.subject)}</strong><div style="font-size:12px;color:var(--muted);">To: <code>${esc(x.to)}</code> · ${esc(x.modified)}</div></div>
-          <div class="row">
-            <button class="btn sm primary" onclick="openGmail(shownDrafts[${i}])">Open in Gmail</button>
-            ${x.eml_name ? `<a class="btn sm" href="/files/drafts/${encodeURIComponent(x.eml_name)}">Download .eml</a>` : ''}
-            <button class="btn sm" onclick='navigator.clipboard.writeText(${arg(x.content)});toast("Copied draft!")'>Copy</button>
-          </div>
-        </div>
-        <pre class="doc" style="max-height:220px;">${esc(x.content)}</pre>
-      </div>`).join('')
-    : '<div class="card" style="color:var(--muted);">No email drafts yet. Click "Draft Email" on any job or use the form above.</div>';
+  shownDrafts = d.drafts || [];
+  sender = d.sender || '';
+  renderMailSetup();
+  renderEmailJobs();
+  document.getElementById('drafts-list').innerHTML = shownDrafts.map((x, i) => {
+    const body = x.content.slice(x.content.indexOf('---\n') + 4).trim();
+    const lock = x.sent ? 'readonly' : '';
+    return `<div class="card">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px;">
+        <div style="font-size:12px;color:var(--muted);">To: <code>${esc(x.to)}</code> · ${esc(x.modified)}</div>
+        ${x.sent ? `<span class="badge b-high">Sent ${esc(x.sent.at)}</span>` : ''}
+      </div>
+      <input id="em-subject-${i}" value="${esc(x.subject)}" style="width:100%;margin-bottom:6px;" ${lock} />
+      <textarea id="em-body-${i}" style="width:100%;height:200px;" ${lock}>${esc(body)}</textarea>
+      <div class="row" style="margin-top:8px;">
+        ${x.sent ? (x.sent.how === 'gmail' ? `<button class="btn sm" onclick="markSent(${i}, false)">I did not send it</button>` : '')
+          : `${sender ? `<button class="btn sm success" onclick="sendDraft(${i}, this)">Send now</button>` : ''}
+             <button class="btn sm primary" onclick="openGmail(editedDraft(${i}))">Open in Gmail</button>
+             <button class="btn sm" onclick="markSent(${i}, true)">I sent it in Gmail</button>`}
+        ${x.eml_name ? `<a class="btn sm" href="/files/drafts/${encodeURIComponent(x.eml_name)}">Download .eml</a>` : ''}
+      </div>
+    </div>`;
+  }).join('') || '<div class="card" style="color:var(--muted);">No email drafts yet. Draft one from the list above.</div>';
+}
+
+// The draft with the subject and text as they are on screen.
+function editedDraft(i) {
+  const x = shownDrafts[i];
+  return { ...x, subject: document.getElementById(`em-subject-${i}`).value,
+    content: `${x.content.slice(0, x.content.indexOf('---\n'))}---\n\n${document.getElementById(`em-body-${i}`).value}` };
+}
+
+function renderMailSetup() {
+  document.getElementById('mail-setup').innerHTML = sender
+    ? `<span style="font-size:12.5px;">Sending from <b>${esc(sender)}</b></span> <button class="btn sm" onclick="saveMail('', '')">Remove</button>`
+    : `<h3 style="margin:0 0 4px;font-size:14px;">Send from here (optional)</h3>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Needs a Gmail <b>app password</b>, not your normal one. Create it at
+        <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a> (2-Step Verification must be on).
+        It is saved on this computer in the <code>data</code> folder. Without it, use Open in Gmail.</div>
+      <div class="row"><input id="mail-address" placeholder="you@gmail.com" /><input id="mail-password" type="password" placeholder="App password" autocomplete="off" />
+        <button class="btn primary" onclick="saveMail(document.getElementById('mail-address').value, document.getElementById('mail-password').value)">Save</button></div>`;
+}
+
+async function postMail(path, body) {
+  const res = await fetch(path, { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  const d = await res.json();
+  if (!res.ok) toast(res.status === 404 && !d.error ? OLD_PORTAL : d.error || 'Error');
+  return res.ok ? d : null;
+}
+
+async function saveMail(address, password) {
+  if (await postMail('/api/mail/settings', { address, password })) { toast(address ? 'Sending is set up.' : 'Removed.'); loadDrafts(); }
+}
+
+// The job behind a sent email counts as applied.
+async function afterSent(url) {
+  const job = allJobs.find(j => url && j.job_url === url);
+  if (job && !DONE.includes(job.status)) await updateJob(job._key, 'Applied');
+  await loadDrafts();
+  loadOverview();
+}
+
+async function markSent(i, sent) {
+  const d = await postMail('/api/draft/sent', { name: shownDrafts[i].name, sent });
+  if (!d) return;
+  setMails(openedMails().filter(m => m.name !== shownDrafts[i].name));
+  askSubmitted();
+  afterSent(sent ? d.url : '');
+}
+
+async function sendDraft(i, button) {
+  const x = editedDraft(i);
+  if (!confirm(`Send this email now?\n\nTo: ${x.to}\nSubject: ${x.subject}\nFrom: ${sender}\nResume attached.`)) return;
+  button.disabled = true;
+  const d = await postMail('/api/draft/send', { name: x.name, subject: x.subject, body: document.getElementById(`em-body-${i}`).value });
+  if (!d) { button.disabled = false; return; }
+  toast('Email sent.');
+  setMails(openedMails().filter(m => m.name !== x.name));
+  askSubmitted();
+  afterSent(d.url);
 }
 
 async function createDraft() {

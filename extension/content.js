@@ -83,6 +83,16 @@
     return [...new Set(parts.map(clean).filter((x) => x && x !== 'undefined' && x.length < 200))];
   }
 
+  // The question above a set of radio buttons (same reading as ai.js).
+  function groupQuestion(el) {
+    for (let p = el.parentElement, i = 0; i < 14 && p; i++, p = p.parentElement) {
+      if ([...p.querySelectorAll('input, textarea, select')].some((x) => x.name !== el.name && x.getClientRects().length)) break;
+      const head = p.querySelector('legend, label:not(:has(input)), [class*="label"]:not(label), [class*="question"]');
+      if (head && !head.contains(el) && head.textContent.trim()) return head.textContent.replace(/\s+/g, ' ').trim();
+    }
+    return '';
+  }
+
   function hasChoice(select) {
     const o = select.options[select.selectedIndex];
     return Boolean(o && o.value && o.value !== '0' && !/^\W*(select|choose|$)/i.test(o.text.trim()));
@@ -172,6 +182,14 @@
         key: `Q&A: ${q.match}`,
       }));
 
+    // Answers Claude gave before: used only when the question is exactly the same.
+    const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const saved = new Map(Object.entries(payload.claude_answers || {}).map(([q, a]) => [norm(q), String(a)]));
+    const savedRule = (text) => {
+      const val = saved.get(norm(text));
+      return val && { val, key: `Saved: ${text.slice(0, 40)}`, exact: true };
+    };
+
     const filled = [];
     const skippedSensitive = [];
     const unmatched = [];
@@ -183,6 +201,15 @@
       if (payload.auto && (el.type === 'search' || el.closest('header, nav, footer, [role=search]'))) continue;
       seen.add(el);
       const type = (el.getAttribute('type') || el.tagName).toLowerCase();
+      if (type === 'radio' && saved.size) {
+        const group = [...root.querySelectorAll('input[type=radio]')].filter((r) => r.name === el.name && r.form === el.form);
+        const text = groupQuestion(el);
+        const val = saved.get(norm(text));
+        if (val && !SENSITIVE_RE.test(text) && !group.some((r) => r.checked)) {
+          const pick = group.find((r) => norm(r.labels?.[0]?.textContent || r.value) === norm(val));
+          if (pick) { pick.click(); filled.push(`Saved: ${text.slice(0, 40)}`); }
+        }
+      }
       if (['hidden', 'submit', 'button', 'reset', 'password', 'file', 'checkbox', 'radio'].includes(type)) continue;
 
       const labels = getLabels(el);
@@ -202,6 +229,7 @@
         // Saved answers win; otherwise the rule whose words appear earliest, so help
         // text such as "Last Name (not your first name)" cannot take over.
         matchedRule = customRules.find((r) => r.re.test(text))
+          || savedRule(text)
           || rules.filter((r) => r.re.test(text)).sort((a, b) => text.search(a.re) - text.search(b.re))[0];
         if (matchedRule) break;
       }
@@ -219,7 +247,7 @@
         const want = String(matchedRule.val).toLowerCase().trim();
         const opts = Array.from(el.options);
         const pick = opts.find((o) => o.text.toLowerCase().trim() === want || o.value.toLowerCase().trim() === want)
-          || opts.find((o) => o.text.toLowerCase().includes(want) || (want.length >= 2 && want.includes(o.text.toLowerCase().trim()) && o.text.trim().length > 0));
+          || !matchedRule.exact && opts.find((o) => o.text.toLowerCase().includes(want) || (want.length >= 2 && want.includes(o.text.toLowerCase().trim()) && o.text.trim().length > 0));
         if (pick) {
           setNativeValue(el, pick.value);
           filled.push(`${matchedRule.key} (${pick.text.trim().slice(0, 28)})`);

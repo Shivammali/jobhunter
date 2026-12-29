@@ -34,6 +34,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 import ai_fill
+import mailer
 
 ROOT = Path(__file__).resolve().parent.parent
 PORTAL_DIR = Path(__file__).resolve().parent
@@ -227,7 +228,10 @@ def list_drafts() -> list[dict[str, Any]]:
         content = md.read_text(encoding="utf-8", errors="replace")
         to_m = re.search(r"\*\*To:\*\*\s*`?([^`\n]+)`?", content)
         sub_m = re.search(r"\*\*Subject:\*\*\s*(.+)", content)
+        link = re.search(r"^Posting link: (\S+)", content, re.M)
         out.append({
+            "sent": mailer.sent().get(md.name),
+            "url": link.group(1) if link else "",
             "name": md.name,
             "eml_name": eml.name if eml.exists() else "",
             "to": to_m.group(1).strip() if to_m else "",
@@ -341,6 +345,7 @@ def load_extension_profile() -> dict[str, Any]:
     return {
         "fields": base_fields,
         "extra_qa": custom.get("extra_qa") or [],
+        "claude_answers": ai_fill.saved_answers(),
         "summaries": {
             "qa": extract_summary("cv.md"),
             "ba": extract_summary("cv-ba.md"),
@@ -491,7 +496,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             self.send_json({
                 "total_ranked": len(jobs),
                 "top_matches": sum(1 for j in jobs if j["score"] >= 4.0),
-                "draft_emails": len(list_drafts()),
+                "emails_sent": len(mailer.sent()),
                 "telegram_pdfs": len(list_telegram_pdfs()),
                 "status_counts": counts,
                 "sources": sorted({j.get("source", "") for j in jobs if j.get("source")}),
@@ -512,7 +517,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/drafts":
-            self.send_json({"drafts": list_drafts()})
+            self.send_json({"drafts": list_drafts(), "sender": mailer.address()})
             return
 
         if path == "/api/resumes":
@@ -625,6 +630,30 @@ class PortalHandler(BaseHTTPRequestHandler):
             tracker[key] = entry
             save_tracker(tracker)
             self.send_json({"ok": True, "entry": entry})
+            return
+
+        if path in ("/api/mail/settings", "/api/draft/send", "/api/draft/sent"):
+            # Only this portal's own page: not another website, a script or a browser extension.
+            if not re.match(r"^http://(127\.0\.0\.1|localhost)(:\d+)?$", origin):
+                self.send_json({"error": "Use the portal page for this"}, 403)
+                return
+            data = self.read_json()
+            if path == "/api/mail/settings":
+                error = mailer.save_settings(str(data.get("address") or ""), str(data.get("password") or ""))
+                self.send_json({"error": error} if error else {"ok": True, "sender": mailer.address()}, 400 if error else 200)
+                return
+            draft = next((d for d in list_drafts() if d["name"] == data.get("name")), None)
+            if not draft:
+                self.send_json({"error": "Draft not found"}, 404)
+                return
+            if path == "/api/draft/sent":
+                mailer.mark_sent(draft["name"], draft["to"], "gmail", bool(data.get("sent", True)))
+            else:
+                error = mailer.send(DRAFTS_DIR / draft["eml_name"], draft["name"], str(data.get("subject") or ""), str(data.get("body") or ""))
+                if error:
+                    self.send_json({"error": error}, 400)
+                    return
+            self.send_json({"ok": True, "url": draft["url"]})
             return
 
         if path == "/api/draft/create":

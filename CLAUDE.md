@@ -4,7 +4,7 @@ Local job search portal (`portal/`), Chrome extension that fills application for
 
 ## Rules that always apply
 
-- Never submit an application or send an email, and never write code that does. The user clicks Submit and Send.
+- Never submit an application or send an email yourself, and never write code that does it on its own. The user clicks Submit and Send. The portal's **Send now** button sends one email only after the user presses it and confirms; keep it that way.
 - Never solve or bypass a captcha.
 - Never fill or guess Aadhaar, PAN, passport, bank, UAN, date of birth, gender, marital status, caste, religion, disability, or bond/terms checkboxes.
 - Never invent CV facts, skills, dates, salaries or answers. Ask the user, or leave the value blank.
