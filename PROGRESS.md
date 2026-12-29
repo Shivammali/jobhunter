@@ -94,6 +94,7 @@ Already in this repository (MIT, see each `LICENSE`). No separate clone is neede
 │   ├── naukri_login_collect.mjs # Persistent-login Naukri collector (Recommended + fresh search; read-only!)
 │   ├── scrape_extra_sources.py  # freehire API + career-ops feeds (remoteok, remotive, arbeitnow, jobicy, himalayas)
 │   ├── scrape_telegram_public.py # Scrapes public t.me/s/<channel> job posts (no login!)
+│   ├── telegram_group_collect.mjs # Reads Telegram groups that need the user's own login (read-only)
 │   ├── parse_telegram_pdf.py    # Extracts text, /URI links & emails from Telegram PDFs
 │   ├── score_and_merge.py       # Merges, deduplicates & scores against all CV tracks
 │   ├── draft_recruiter_email.py # Creates DRAFT-ONLY .md + .eml recruiter outreach emails
@@ -232,6 +233,8 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 28 | Portal **Apply Today** queue (top matches, newest first; I applied / Skip / Later / Undo), "Did you submit?" question after opening a job, **Saved Questions** form for `data/unknown_values.md`, posting dates and "may be closed" (over 30 days), finished jobs hidden by default | Done | Browser-tested on a copy of the data. Restart the portal to use it. Never submits |
 | 29 | Portal fixes: buttons work when a job has an apostrophe; look-alike websites can no longer read the profile | Done | Found by testing every tab |
 | 30 | Extension 1.5.0 **Auto-fill** (`extension/auto.js`): application forms are filled as soon as they appear, details are fetched from the portal each time (no Sync button), "Fill the rest with Claude" button on the page. On/off switch in the popup | Done | `scripts/test_autofill.mjs` 23/23. 14 live employer forms recognised without typing anything. Login-only sites (LinkedIn, Naukri) not tested. Skips sign-in, sign-up, payment and contact forms. Never submits |
+| 31 | Telegram: public channels now read the full 3 days (stopped after 5 short pages before); more Indian cities recognised (e.g. Ajmer was hidden as "outside India") | Done | Checked on live data |
+| 32 | **Collect Telegram Groups** (`scripts/telegram_group_collect.mjs`): user logs in to Telegram Web in the Job Browser, then posts and PDFs of the `telegram_groups` in `config/search.yml` are read and ranked | Needs check | Tested on a mock page; real login page opens. Not yet run on a signed-in account. Read-only, never private chats, skips protected messages |
 
 ---
 

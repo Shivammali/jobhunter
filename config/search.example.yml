@@ -10,7 +10,13 @@ sites:
 
 # Optional public Telegram broadcast channels with t.me/s/<channel> preview enabled
 # (For private channels or groups without /s/ preview, drop daily PDFs into ./data/telegram_pdfs/)
-telegram_channels: []
+telegram_channels:
+  - manojsang
+
+# Telegram groups that need a login, read with your own account. You sign in yourself in the Job Browser.
+# Check that the group allows this. Only these groups are read, never private chats.
+telegram_groups:
+  - qaidea
 
 # Lookback window in hours (168 = last 7 days; 24 = daily run)
 hours_old: 168

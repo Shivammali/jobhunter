@@ -32,6 +32,9 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = ROOT / "config" / "search.yml"
 FALLBACK_CONFIG = ROOT / "config" / "search.example.yml"
 OUT_JSONL = ROOT / "data" / "jobs_raw" / "telegram_public.jsonl"
+# Posts read by telegram_group_collect.mjs from groups that need a login
+GROUPS_RAW = ROOT / "data" / "jobs_raw" / "telegram_groups_raw.jsonl"
+GROUPS_JSONL = ROOT / "data" / "jobs_raw" / "telegram_groups.jsonl"
 
 EMAIL_RE = re.compile(r"\b[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}\b")
 FIELD_RE = {
@@ -74,7 +77,12 @@ def parse_post_block(wrap: Any, channel: str) -> dict[str, Any] | None:
     text = txt_el.get_text("\n", strip=True)
     if not text or len(text) < 20:
         return None
+    hrefs = [(a.get("href") or "").strip() for a in txt_el.select("a")]
+    return build_record(text, hrefs, permalink, channel, post_dt, dt_str)
 
+
+def build_record(text: str, hrefs: list[str], permalink: str, channel: str, post_dt: datetime | None, dt_str: str) -> dict[str, Any] | None:
+    post_ref = permalink.split("t.me/", 1)[-1]
     parsed: dict[str, str] = {}
     for line in text.splitlines():
         for key, rx in FIELD_RE.items():
@@ -85,8 +93,7 @@ def parse_post_block(wrap: Any, channel: str) -> dict[str, Any] | None:
 
     # Collect apply links & emails
     links: list[str] = []
-    for a in txt_el.select("a"):
-        href = (a.get("href") or "").strip()
+    for href in hrefs:
         if href.startswith("http") and not any(s in href.lower() for s in SKIP_URL_PARTS):
             if href not in links:
                 links.append(href)
@@ -181,14 +188,35 @@ def scrape_channel(channel: str, days: int, max_pages: int, delay: float) -> lis
     return results
 
 
+def convert_groups() -> int:
+    """Turn the saved group messages into job records, with the same parser as the public channels."""
+    if not GROUPS_RAW.exists():
+        return 0
+    jobs = []
+    for line in GROUPS_RAW.read_text(encoding="utf-8").splitlines():
+        r = json.loads(line)
+        dt = datetime.fromtimestamp(r["ts"], timezone.utc)
+        rec = build_record(r["text"], r["links"], f"https://t.me/{r['channel']}/{r['id']}", r["channel"], dt, dt.isoformat())
+        if rec:
+            jobs.append({k: v for k, v in rec.items() if not k.startswith("_")})
+    GROUPS_JSONL.write_text("".join(json.dumps(j, ensure_ascii=False) + "\n" for j in jobs), encoding="utf-8")
+    print(f"Telegram groups: {len(jobs)} job post(s) ready")
+    return len(jobs)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Scrape public Telegram job channels (t.me/s/<channel>)")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG)
     parser.add_argument("--channels", default="", help="Comma-separated channel usernames override")
     parser.add_argument("--days", type=int, default=3, help="How many days back to fetch")
-    parser.add_argument("--max-pages", type=int, default=5, help="Max pages (20 msgs/page) per channel")
+    parser.add_argument("--max-pages", type=int, default=20, help="Safety limit per channel; pages can hold only 2 posts, --days is the real limit")
     parser.add_argument("--delay", type=float, default=1.0, help="Pause between pages (seconds)")
+    parser.add_argument("--groups-only", action="store_true", help="Only convert messages saved from login groups")
     args = parser.parse_args()
+
+    convert_groups()
+    if args.groups_only:
+        return 0
 
     channels = [c.lstrip("@").strip() for c in args.channels.split(",") if c.strip()] or load_channels(args.config)
     if not channels:

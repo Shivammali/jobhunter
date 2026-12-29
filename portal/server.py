@@ -64,6 +64,7 @@ LOGIN_SITES = {
     "cutshort": ("Cutshort", "https://cutshort.io/"),
     "wellfound": ("Wellfound", "https://wellfound.com/login"),
     "bayt": ("Bayt", "https://www.bayt.com/en/login/"),
+    "telegram": ("Telegram", "https://web.telegram.org/k/"),
 }
 
 BROWSER_LOCK = threading.Lock()
@@ -143,8 +144,10 @@ def login_status() -> dict[str, Any]:
     sites = []
     for key, (name, _url) in LOGIN_SITES.items():
         # Sign-ins happen in the user's own browser, so they are ticked by hand.
-        sites.append({"id": key, "name": name, "auto": False,
-                      "logged_in": bool(confirmed.get(key))})
+        # Telegram is read by the Job Browser, which detects its login.
+        auto = key == "telegram"
+        sites.append({"id": key, "name": name, "auto": auto,
+                      "logged_in": bool((detected if auto else confirmed).get(key))})
     log = BROWSER_LOG.read_text(encoding="utf-8", errors="replace") if BROWSER_LOG.exists() else ""
     return {"sites": sites, "browser_open": browser_open(), "log": log.splitlines()[-6:]}
 
@@ -648,6 +651,13 @@ class PortalHandler(BaseHTTPRequestHandler):
             self.send_json({"ok": ok, "message": msg, "error": "" if ok else msg}, 200 if ok else 500)
             return
 
+        if path == "/api/telegram/login_collect":
+            ok, msg = send_to_browser("collect telegram")
+            if ok:
+                msg = "Opening Telegram in the Job Browser. Log in there if asked; collecting then starts by itself."
+            self.send_json({"ok": ok, "message": msg, "error": "" if ok else msg}, 200 if ok else 500)
+            return
+
         if path == "/api/browser/open":
             data = self.read_json()
             site = LOGIN_SITES.get(str(data.get("site") or ""))
@@ -655,7 +665,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             if not re.match(r"^https?://\S+$", url):
                 self.send_json({"error": "Valid http(s) URL required"}, 400)
                 return
-            ok, msg = open_in_user_browser(url)
+            ok, msg = send_to_browser(url) if site and data["site"] == "telegram" else open_in_user_browser(url)
             self.send_json({"ok": ok, "message": msg, "error": "" if ok else msg}, 200 if ok else 500)
             return
 
@@ -731,7 +741,7 @@ class PortalHandler(BaseHTTPRequestHandler):
             actions = {
                 "scrape_boards": ("Scrape All JobSpy Boards (Naukri, LinkedIn, Indeed, Glassdoor, Bayt)", [[py, str(ROOT / "scripts" / "scrape_jobs.py"), "--hours-old", str(hours_old)]]),
                 "scrape_extra": ("Scrape freehire + career-ops Feeds", [[py, str(ROOT / "scripts" / "scrape_extra_sources.py")]]),
-                "scrape_telegram": ("Scrape @manojsang Telegram", [[py, str(ROOT / "scripts" / "scrape_telegram_public.py"), "--days", "3"]]),
+                "scrape_telegram": ("Scrape Public Telegram Channels", [[py, str(ROOT / "scripts" / "scrape_telegram_public.py"), "--days", "3"]]),
                 "parse_pdfs": ("Parse Telegram PDFs", [[py, str(ROOT / "scripts" / "parse_telegram_pdf.py")]]),
                 "rescore": ("Merge & Re-Score Jobs", [score_cmd]),
                 "full_pipeline": (

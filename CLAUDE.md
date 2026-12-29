@@ -22,10 +22,11 @@ All code is already here. Do not clone career-ops, freehire or JobSpy, and do no
    - Fill in `career-ops/config/profile.yml`. Leave salary blank unless they give it.
    - Copy the PDFs into `resume/improved/` with `QA` or `BA` in the name, e.g. `My_QA_Resume.pdf`. The resume is not attached without this.
    - Write `career-ops/cv.md` (QA) and/or `career-ops/cv-ba.md` (Business Analyst) from the resume text, facts only.
-   - Set titles, keywords and cities in `config/search.yml`.
+   - Set titles, keywords and cities in `config/search.yml`. If it came from an older copy, check it has `telegram_channels: [manojsang]` and `telegram_groups: [qaidea]` (see `config/search.example.yml`).
 4. **Start the portal** as a background process, because it keeps running: `.\start_portal.ps1`. It opens http://127.0.0.1:8787. The user can double-click `START.bat` instead.
 5. **Ask the user to do what you cannot:** sign in to Claude Code (run `claude` once), load the `extension` folder in `chrome://extensions` (Developer mode, Load unpacked), and sign in to the job sites in Chrome.
 6. **First search:** Dashboard > Run Full Daily Pipeline. Then use Apply Today and Saved Questions.
+7. **Telegram groups (optional):** Dashboard > Collect Telegram Groups. The user logs in with their own Telegram account in the window that opens; never ask for the code or password. Tell them the login is saved in `.browser-profile/`, which must never be shared, and to check that the group allows automated reading.
 
 Only two tracks exist, `qa` and `ba`. They are built into the portal, the extension and the scripts, so another kind of job needs code changes. Say so before starting.
 

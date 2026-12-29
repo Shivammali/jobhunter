@@ -116,6 +116,11 @@ INDIA_CITIES = [
     "thiruvananthapuram", "trivandrum", "coimbatore", "mysore", "mysuru", "mangaluru",
     "chandigarh", "mohali", "zirakpur", "ludhiana", "lucknow", "dehradun", "kozhikode",
     "jammu", "udaipur", "dewas", "solapur", "bilari",
+    "ajmer", "jodhpur", "nagpur", "nashik", "aurangabad", "kolhapur", "bhopal", "gwalior", "jabalpur",
+    "raipur", "bhubaneswar", "patna", "ranchi", "guwahati", "visakhapatnam", "vizag", "vijayawada",
+    "tirupati", "warangal", "madurai", "tiruchirappalli", "trichy", "hubli", "mangalore", "goa",
+    "puducherry", "pondicherry", "amritsar", "jalandhar", "agra", "kanpur", "varanasi", "meerut",
+    "rajkot", "gandhinagar",
 ]
 INDIA_REGIONS = [
     "india", "maharashtra", "karnataka", "telangana", "tamil nadu", "kerala", "gujarat",
@@ -277,6 +282,7 @@ def main() -> int:
     raw_jobs.extend(read_jsonl(RAW_DIR / "naukri_logged_in.jsonl"))
     raw_jobs.extend(read_jsonl(RAW_DIR / "extra_sources.jsonl"))
     raw_jobs.extend(read_jsonl(RAW_DIR / "telegram_public.jsonl"))
+    raw_jobs.extend(read_jsonl(RAW_DIR / "telegram_groups.jsonl"))
     raw_jobs.extend(read_jsonl(RAW_DIR / "telegram_jobs.jsonl"))
 
     if args.include_freehire:

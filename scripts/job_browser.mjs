@@ -9,6 +9,7 @@
  * Started by the portal, which sends one command per line on stdin:
  *   https://...   open the address in a new tab
  *   collect       collect Naukri Recommended + fresh jobs (needs Naukri login)
+ *   collect telegram   read the telegram_groups in config/search.yml (needs Telegram login)
  *
  * Usage: node scripts/job_browser.mjs [url ...]
  */
@@ -17,13 +18,16 @@ import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { createRequire } from 'module';
 import { createInterface } from 'readline';
+import { spawn } from 'child_process';
 import { collect } from './naukri_login_collect.mjs';
+import { collectTelegram, telegramSignedIn, TELEGRAM } from './telegram_group_collect.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(resolve(ROOT, 'career-ops', 'package.json'));
 const { chromium } = require('playwright');
 const STATUS = resolve(ROOT, 'data', 'logins.json');
 const EXT = resolve(ROOT, 'extension');
+let telegramWaiting = false; // collect as soon as you have signed in
 
 // Sites whose sign-in cookie is known, so the portal can show "Logged in" by itself.
 const SESSION_COOKIES = {
@@ -47,6 +51,11 @@ async function saveStatus() {
     for (const [site, [domain, name]] of Object.entries(SESSION_COOKIES)) {
       state[site] = cookies.some((c) => c.name === name && c.domain.endsWith(domain));
     }
+    // Telegram has no login cookie: ask its own page, when one is open.
+    const tg = ctx.pages().find((p) => p.url().startsWith(TELEGRAM));
+    const signedIn = tg ? await telegramSignedIn(tg) : null;
+    if (signedIn !== null) state.telegram = signedIn;
+    if (signedIn && telegramWaiting) { telegramWaiting = false; handle('collect telegram'); }
     mkdirSync(dirname(STATUS), { recursive: true });
     writeFileSync(STATUS, JSON.stringify(state));
     return state;
@@ -63,11 +72,36 @@ async function open(url) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 45000 }).catch((e) => console.log(`Could not open ${url}: ${e.message.split('\n')[0]}`));
 }
 
+const python = resolve(ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
+const runPython = (...args) => new Promise((done) => {
+  spawn(python, args, { cwd: ROOT, stdio: ['ignore', 'inherit', 'inherit'], env: { ...process.env, PYTHONUTF8: '1' } }).on('close', done).on('error', done);
+});
+
+// Read the groups, then put the new jobs into the ranked list.
+async function telegram() {
+  if (!(await collectTelegram(ctx))) {
+    telegramWaiting = true;
+    console.log('Log in to Telegram in the Job Browser window. Collecting starts by itself after that.');
+    return;
+  }
+  await runPython('scripts/scrape_telegram_public.py', '--groups-only');
+  await runPython('scripts/parse_telegram_pdf.py');
+  await runPython('scripts/score_and_merge.py');
+  console.log('Telegram groups done. Refresh the portal to see the jobs.');
+}
+
 let collecting = false;
 async function handle(line) {
   const cmd = line.trim();
   if (/^https?:\/\//i.test(cmd)) return open(cmd);
-  if (cmd !== 'collect' || collecting) return;
+  if (collecting) return;
+  if (cmd === 'collect telegram') {
+    collecting = true;
+    try { await telegram(); } catch (e) { console.log(`Telegram collect failed: ${e.message.split('\n')[0]}`); }
+    collecting = false;
+    return;
+  }
+  if (cmd !== 'collect') return;
   if (!(await saveStatus()).naukri) {
     console.log('Log in to Naukri first, then click Collect again.');
     return open('https://www.naukri.com/nlogin/login');

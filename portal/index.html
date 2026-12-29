@@ -200,6 +200,7 @@
       <div class="row">
         <button class="btn primary" onclick="runTask('full_pipeline')">Run Full Daily Pipeline</button>
         <button class="btn success" onclick="launchNaukriLogin()">Collect Naukri Jobs</button>
+        <button class="btn success" onclick="postJson('/api/telegram/login_collect', {})">Collect Telegram Groups (login)</button>
         <button class="btn" onclick="runTask('scrape_boards')">Scrape JobSpy (5 Boards)</button>
         <button class="btn" onclick="runTask('scrape_extra')">Scrape freehire + career-ops</button>
         <button class="btn" onclick="runTask('scrape_telegram')">Scrape Public Telegram</button>
@@ -275,7 +276,7 @@
   <!-- TELEGRAM PDFs -->
   <section id="tab-telegram" class="tab-pane hidden">
     <h1>Telegram Daily PDFs</h1>
-    <p class="sub">Drop daily PDFs (e.g. from groups like <code>@qaidea</code>) here. They are saved to <code>./data/telegram_pdfs/</code> and parsed for apply links & recruiter emails.</p>
+    <p class="sub"><b>Collect Telegram Groups</b> reads job posts and PDFs from the groups listed in <code>config/search.yml</code>, after you log in to Telegram yourself. You can also drop PDFs here. They are saved to <code>./data/telegram_pdfs/</code> and parsed for apply links & recruiter emails.</p>
     <div class="card">
       <div class="dropzone" id="pdf-drop" onclick="document.getElementById('pdf-input').click()">
         Drop PDF file(s) here or click to browse
@@ -283,7 +284,8 @@
       </div>
       <div class="row" style="margin-top:12px;">
         <button class="btn primary" onclick="runTask('parse_pdfs')">Parse New PDFs Now</button>
-        <button class="btn" onclick="runTask('scrape_telegram')">Fetch @manojsang Public Channel</button>
+        <button class="btn" onclick="runTask('scrape_telegram')">Fetch Public Channels</button>
+        <button class="btn success" onclick="postJson('/api/telegram/login_collect', {})">Collect Telegram Groups (login)</button>
       </div>
     </div>
     <div class="card">
