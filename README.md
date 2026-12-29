@@ -12,6 +12,6 @@ A local job search and form pre-filling system. It never clicks Submit or Send; 
 
 To check again later without installing anything: `SETUP.bat -CheckOnly`
 
-**Using an AI agent to help?** Tell it to run `SETUP.bat` and fix what fails. All code is already in this folder, so it should not clone other repositories or recreate scripts.
+**Using Claude Code?** Open this folder in it and say "set this up". It reads `CLAUDE.md` for the steps. With another AI agent, tell it to follow `CLAUDE.md`.
 
 Claude Code needs your own Claude account. Without it, basic pre-fill still works.

@@ -70,6 +70,7 @@ Already in this repository (MIT, see each `LICENSE`). No separate clone is neede
 ├── .gitignore                   # Privacy shield — blocks resume/, data/, profile.yml, search.yml
 ├── PROGRESS.md                  # How it works + build status (ZERO personal data!)
 ├── README.md                    # Short setup steps for a new computer
+├── CLAUDE.md                    # Setup steps and rules that Claude Code reads automatically
 ├── SETUP.bat                    # Double-click: install + check everything (Windows)
 ├── START.bat                    # Double-click: open the portal (Windows)
 ├── start_portal.ps1             # One-command launcher for the Local Web Portal (Windows)
