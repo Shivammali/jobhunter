@@ -61,7 +61,6 @@ async function syncFromPortal() {
     statusEl.textContent = `Synced ${d.updated_at || 'now'}`;
     statusEl.className = 'status ok';
     renderAll();
-    toast('Synced with Local Portal!');
   } catch {
     statusEl.textContent = 'Portal offline (using cache)';
     statusEl.className = 'status';
@@ -103,7 +102,7 @@ function renderQuickChips() {
 
   document.getElementById('quick-chips').innerHTML = chips.length
     ? chips.map(([k, v]) => `<button class="chip" data-val="${esc(v)}">${esc(k)}</button>`).join('')
-    : '<span class="hint">Click Sync to load your local profile.</span>';
+    : '<span class="hint">Start the portal once to load your profile.</span>';
 
   document.querySelectorAll('.chip').forEach((c) => {
     c.addEventListener('click', async () => {
@@ -262,7 +261,9 @@ document.querySelectorAll('.tabs button').forEach((btn) => {
   });
 });
 
-document.getElementById('btn-sync').addEventListener('click', syncFromPortal);
+const autoBox = document.getElementById('auto-fill');
+chrome.storage.local.get('autoFill').then((g) => { autoBox.checked = g.autoFill !== false; });
+autoBox.addEventListener('change', () => chrome.storage.local.set({ autoFill: autoBox.checked }));
 document.getElementById('btn-fill').addEventListener('click', prefillCurrentTab);
 document.getElementById('btn-ai').addEventListener('click', fillWithClaude);
 chrome.storage.onChanged.addListener((c) => { if (c.aiReport) renderAiReport(c.aiReport.newValue); });

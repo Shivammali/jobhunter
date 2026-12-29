@@ -230,6 +230,7 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 27 | One-click Windows installer: `SETUP.bat`, rewritten `scripts/setup.ps1`, `START.bat`, `README.md`, blank profile template | Done | All checks passed on a fresh copy of the project on the reference PC. Steps that install Node.js, `uv` and Claude Code have not run on a clean computer |
 | 28 | Portal **Apply Today** queue (top matches, newest first; I applied / Skip / Later / Undo), "Did you submit?" question after opening a job, **Saved Questions** form for `data/unknown_values.md`, posting dates and "may be closed" (over 30 days), finished jobs hidden by default | Done | Browser-tested on a copy of the data. Restart the portal to use it. Never submits |
 | 29 | Portal fixes: buttons work when a job has an apostrophe; look-alike websites can no longer read the profile | Done | Found by testing every tab |
+| 30 | Extension 1.5.0 **Auto-fill** (`extension/auto.js`): application forms are filled as soon as they appear, details are fetched from the portal each time (no Sync button), "Fill the rest with Claude" button on the page. On/off switch in the popup | Done | `scripts/test_autofill.mjs` 23/23. 14 live employer forms recognised without typing anything. Login-only sites (LinkedIn, Naukri) not tested. Skips sign-in, sign-up, payment and contact forms. Never submits |
 
 ---
 

@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
   "name": "AI Job Search Autofill (Human-in-the-Loop)",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Pre-fill ANY job application form from your local CV/profile & custom Q&A bank. Strictly NEVER auto-submits.",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["<all_urls>"],
   "background": { "service_worker": "background.js" },
   "content_scripts": [
-    { "matches": ["http://127.0.0.1:8787/*"], "js": ["portal_bridge.js"], "run_at": "document_end" }
+    { "matches": ["http://127.0.0.1:8787/*"], "js": ["portal_bridge.js"], "run_at": "document_end" },
+    { "matches": ["http://*/*", "https://*/*"], "exclude_matches": ["http://127.0.0.1:8787/*"], "js": ["content.js", "auto.js"], "all_frames": true, "run_at": "document_idle" }
   ],
   "action": {
     "default_popup": "popup.html",

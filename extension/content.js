@@ -1,4 +1,4 @@
-// content.js — Injected on demand into the active tab (including same-origin iframes).
+// content.js — Fills a form when asked by the popup, the portal or auto.js.
 // STRICT SAFETY:
 //   - NEVER clicks Submit / Apply / Send application buttons.
 //   - NEVER fills Aadhaar, PAN, passport, bank, IFSC, UAN, DOB, gender, marital status,
@@ -6,6 +6,9 @@
 //   - NEVER overwrites non-empty fields.
 
 (() => {
+  // Boxes already handled. Automatic filling never returns to them, so a box you clear stays empty.
+  const seen = window.__aijs?.seen || new WeakSet();
+
   const SENSITIVE_RE = /(aadhaar|aadhar|\bpan\b|passport|bank|account\s*no|ifsc|\buan\b|date\s*of\s*birth|\bdob\b|gender|marital|caste|category|religion|disability|bond|service\s*agreement|captcha|\botp\b|verification\s*code)/i;
 
   // Boxes asking about somebody else (employer, school, referee) must not get the candidate's details.
@@ -85,19 +88,27 @@
     return Boolean(o && o.value && o.value !== '0' && !/^\W*(select|choose|$)/i.test(o.text.trim()));
   }
 
-  function attachResume(resume) {
-    if (!resume) return [];
-    const done = [];
-    for (const el of document.querySelectorAll('input[type="file"]')) {
-      if (el.disabled || el.files.length) continue;
+  // Empty upload boxes that ask for a resume.
+  function resumeBoxes(root) {
+    return [...root.querySelectorAll('input[type="file"]')].filter((el) => {
+      if (el.disabled || el.files.length) return false;
       // Skip boxes belonging to a closed popup or hidden form
-      if (!el.parentElement || !el.parentElement.getClientRects().length) continue;
-      if (window.getComputedStyle(el.parentElement).visibility === 'hidden') continue;
+      if (!el.parentElement || !el.parentElement.getClientRects().length) return false;
+      if (window.getComputedStyle(el.parentElement).visibility === 'hidden') return false;
       let box = el.parentElement;
       for (let i = 0; i < 2 && box && !/resume|\bcv\b/i.test(box.textContent); i++) box = box.parentElement;
       const near = box && box.querySelectorAll('input[type="file"]').length === 1 ? box.textContent.slice(0, 200) : '';
       const hint = `${getLabels(el).join(' ')} ${near}`;
-      if (!/resume|\bcv\b|curriculum/i.test(hint) || /cover\s*letter|photo/i.test(hint)) continue;
+      return /resume|\bcv\b|curriculum/i.test(hint) && !/cover\s*letter|photo/i.test(hint);
+    });
+  }
+
+  function attachResume(resume, root, skip) {
+    if (!resume) return [];
+    const done = [];
+    for (const el of resumeBoxes(root)) {
+      if (skip.has(el)) continue;
+      seen.add(el);
       const bytes = Uint8Array.from(atob(resume.b64), (c) => c.charCodeAt(0));
       const dt = new DataTransfer();
       dt.items.add(new File([bytes], resume.name, { type: 'application/pdf' }));
@@ -118,7 +129,7 @@
     return r.width > 0 && r.height > 0;
   }
 
-  function fillPass(payload) {
+  function fillPass(payload, root, skip) {
     const f = payload.fields || {};
     const extraQa = payload.extra_qa || [];
     const summary = (payload.summaries || {})[payload.track || 'qa'] || '';
@@ -165,9 +176,12 @@
     const skippedSensitive = [];
     const unmatched = [];
 
-    const els = document.querySelectorAll('input, textarea, select');
+    const els = root.querySelectorAll('input, textarea, select');
     for (const el of els) {
-      if (!isVisible(el)) continue;
+      if (skip.has(el) || !isVisible(el)) continue;
+      // Automatic filling leaves alone the site's own search boxes.
+      if (payload.auto && (el.type === 'search' || el.closest('header, nav, footer, [role=search]'))) continue;
+      seen.add(el);
       const type = (el.getAttribute('type') || el.tagName).toLowerCase();
       if (['hidden', 'submit', 'button', 'reset', 'password', 'file', 'checkbox', 'radio'].includes(type)) continue;
 
@@ -231,12 +245,16 @@
 
   // Two passes: some lists (State) only load after another (Country) is chosen.
   window.__aiJobSearchFill = async (payload) => {
-    const first = fillPass(payload);
-    const resume = attachResume(payload.resume);
+    const root = (payload.auto && window.__aijs.root) || document;
+    const skip = new Set(payload.auto ? [...root.querySelectorAll('input, textarea, select')].filter((el) => seen.has(el)) : []);
+    const first = fillPass(payload, root, skip);
+    const resume = attachResume(payload.resume, root, skip);
+    if (payload.auto) resumeBoxes(root).forEach((el) => seen.add(el)); // no resume available: do not keep asking
     if (!first.filled.length && !resume.length) return { ...first, resume };
     await new Promise((done) => setTimeout(done, 2000));
-    const second = fillPass(payload);
+    const second = fillPass(payload, root, skip);
     const filled = [...new Set([...first.filled, ...second.filled, ...resume])];
     return { ...second, filled, resume };
   };
+  window.__aijs = { ...window.__aijs, seen, getLabels, resumeBoxes, isVisible };
 })();
