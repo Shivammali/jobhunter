@@ -1,0 +1,32 @@
+Dear Hiring Team,
+
+I hope you are doing well.
+
+I am writing to express my interest in the {role} position at {company}.
+
+I have 3 years of experience in software testing, primarily in the healthcare and banking domain, with hands-on experience in web, mobile, responsive, and API-based application testing.
+
+My key skills include:
+
+Functional, Regression, Smoke, Sanity, Integration, and End-to-End Testing.
+
+Test scenario and test case design, execution, and reporting.
+
+API testing using Postman and REST API validation.
+
+Database testing using SQL/MySQL.
+
+Defect tracking and management using Jira.
+
+Knowledge of SDLC, STLC, and Agile/Scrum methodologies.
+
+I have worked on the LHIMS Medixcel healthcare project at Plus91 Technology Pvt. Ltd., where I was involved in requirement analysis, test case preparation, test execution, defect management, and release validation.
+
+I am currently looking for a suitable opportunity and am available to join immediately. Please find my updated resume attached for your consideration.
+
+I would appreciate the opportunity to discuss how my skills and experience can contribute to your team.
+
+Thank you for your time and consideration.
+
+Best regards,
+Abhishek R. Supekar
