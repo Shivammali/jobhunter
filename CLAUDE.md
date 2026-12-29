@@ -26,7 +26,7 @@ All code is already here. Do not clone career-ops, freehire or JobSpy, and do no
 4. **Start the portal** as a background process, because it keeps running: `.\start_portal.ps1`. It opens http://127.0.0.1:8787. The user can double-click `START.bat` instead.
 5. **Ask the user to do what you cannot:** sign in to Claude Code (run `claude` once), load the `extension` folder in `chrome://extensions` (Developer mode, Load unpacked), and sign in to the job sites in Chrome.
 6. **First search:** Dashboard > Run Full Daily Pipeline. Then use Apply Today and Saved Questions.
-7. **Telegram groups (optional):** Dashboard > Collect Telegram Groups. The user logs in with their own Telegram account in the window that opens; never ask for the code or password. Tell them the login is saved in `.browser-profile/`, which must never be shared, and to check that the group allows automated reading.
+7. **Telegram groups (optional):** the portal shows **Sign in to Telegram**. That is all the user has to do: collecting starts by itself, then runs with the daily pipeline. They log in with their own account; never ask for the code or password. Tell them the login is saved in `.browser-profile/`, which must never be shared, and to check that the group allows automated reading.
 
 Only two tracks exist, `qa` and `ba`. They are built into the portal, the extension and the scripts, so another kind of job needs code changes. Say so before starting.
 

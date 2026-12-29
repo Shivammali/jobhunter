@@ -19,6 +19,8 @@ const PDF_DIR = resolve(ROOT, 'data', 'telegram_pdfs');
 export const TELEGRAM = 'https://web.telegram.org/k/';
 const DAY = 86400;
 const MAX_PDFS = 10;
+// Study material is often shared too; its links would show up as fake jobs.
+const NOT_JOBS_RE = /interview|question|resume|syllabus|course|training|tutorial|notes|guide|cheat\s?sheet/i;
 // Members also chat in groups; only posts that read like a job opening are kept.
 const JOB_RE = /hiring|opening|vacanc|walk-?\s?in|we are looking|looking for .*(engineer|tester|analyst|qa)|apply (here|now|link|at|via)|(position|role|job title|company|experience)\s*[:\-]/i;
 
@@ -51,7 +53,8 @@ const readMessages = (page) => page.evaluate(() => [...document.querySelectorAll
     box?.querySelectorAll('.time, .reactions, .reply, .document-container, .web').forEach((e) => e.remove());
     box?.querySelectorAll('br').forEach((e) => e.replaceWith('\n'));
     const doc = b.querySelector('.document');
-    const name = doc?.querySelector('.document-name')?.textContent || '';
+    // Long names are shortened on screen; the full one is in the title.
+    const name = doc?.querySelector('.document-name [title]')?.title || doc?.querySelector('.document-name')?.textContent || '';
     return {
       mid: b.dataset.mid,
       id: Number(b.dataset.mid) % 4294967296,
@@ -59,6 +62,7 @@ const readMessages = (page) => page.evaluate(() => [...document.querySelectorAll
       text: (box?.textContent || '').trim(),
       links: [...new Set([...(box?.querySelectorAll('a[href^="http"]') || [])].map((a) => a.href))],
       pdf: Boolean(doc) && (/\.pdf\s*$/i.test(name) || doc.querySelector('.document-ico')?.textContent.trim().toLowerCase() === 'pdf'),
+      file: name,
       locked: b.classList.contains('no-forwards'),
     };
   }));
@@ -70,7 +74,9 @@ async function savePdf(page, group, m) {
   mkdirSync(PDF_DIR, { recursive: true });
   const waiting = page.waitForEvent('download', { timeout: 60000 });
   waiting.catch(() => {});
-  await page.locator(`.bubble[data-mid="${m.mid}"] .document`).first().click({ timeout: 5000 });
+  // A plain click opens a preview, so use the message menu's Download.
+  await page.locator(`.bubble[data-mid="${m.mid}"] .document`).first().click({ button: 'right', timeout: 5000 });
+  await page.locator('.btn-menu.active .btn-menu-item', { hasText: /^.?Download/ }).first().click({ timeout: 5000 });
   await (await waiting).saveAs(target);
   if (readFileSync(target).subarray(0, 5).toString() !== '%PDF-') { unlinkSync(target); throw new Error('the file is not a PDF'); }
   console.log(`  Saved PDF: ${group}_${day}_${m.id}.pdf`);
@@ -98,8 +104,11 @@ async function readGroup(page, group, days) {
       oldest = Math.min(oldest, m.ts);
       if (m.ts < cutoff) continue;
       if (m.locked) { locked++; continue; }
-      if (m.pdf && pdfs < MAX_PDFS) {
-        try { if (await savePdf(page, group, m)) pdfs++; } catch (e) { console.log(`  Could not save a PDF: ${e.message.split('\n')[0]}`); }
+      if (m.pdf && !NOT_JOBS_RE.test(m.file) && pdfs < MAX_PDFS) {
+        try { if (await savePdf(page, group, m)) pdfs++; } catch (e) {
+          await page.keyboard.press('Escape'); // close a menu left open
+          console.log(`  Could not save a PDF: ${e.message.split('\n')[0]}`);
+        }
       }
       if (m.text.length >= 20 && JOB_RE.test(m.text)) posts.set(m.id, { channel: group, id: m.id, ts: m.ts, text: m.text.slice(0, 4000), links: m.links });
     }

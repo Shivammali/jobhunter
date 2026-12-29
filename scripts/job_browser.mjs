@@ -87,7 +87,13 @@ async function telegram() {
   await runPython('scripts/scrape_telegram_public.py', '--groups-only');
   await runPython('scripts/parse_telegram_pdf.py');
   await runPython('scripts/score_and_merge.py');
-  console.log('Telegram groups done. Refresh the portal to see the jobs.');
+  console.log('Telegram groups done.');
+  // Close the window when nothing else is open in it. The login stays saved.
+  for (const p of ctx.pages()) if (p.url().startsWith(TELEGRAM)) {
+    await saveStatus();
+    if (ctx.pages().every((q) => q === p || q.url() === 'about:blank')) await ctx.close();
+    else await p.close();
+  }
 }
 
 let collecting = false;

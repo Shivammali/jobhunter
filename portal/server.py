@@ -149,7 +149,18 @@ def login_status() -> dict[str, Any]:
         sites.append({"id": key, "name": name, "auto": auto,
                       "logged_in": bool((detected if auto else confirmed).get(key))})
     log = BROWSER_LOG.read_text(encoding="utf-8", errors="replace") if BROWSER_LOG.exists() else ""
-    return {"sites": sites, "browser_open": browser_open(), "log": log.splitlines()[-6:]}
+    ranked = RANKED_CSV.stat().st_mtime if RANKED_CSV.exists() else 0
+    return {"sites": sites, "browser_open": browser_open(), "log": log.splitlines()[-6:],
+            "telegram_needed": telegram_groups_set() and not detected.get("telegram"), "ranked_at": ranked}
+
+
+def telegram_groups_set() -> bool:
+    try:
+        import yaml  # type: ignore
+        cfg = yaml.safe_load((ROOT / "config" / "search.yml").read_text(encoding="utf-8")) or {}
+        return bool(cfg.get("telegram_groups"))
+    except Exception:
+        return False
 
 ALLOWED_CV_FILES = {"cv.md", "cv-ba.md"}
 SAFE_FILENAME_RE = re.compile(r"[^a-zA-Z0-9._\- ]+")

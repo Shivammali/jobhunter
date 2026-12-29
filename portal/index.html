@@ -150,6 +150,10 @@
 </aside>
 
 <main>
+  <div class="card row" id="telegram-bar" style="border-color:var(--accent);">
+    <span style="flex:1;" id="telegram-text">Sign in to Telegram once to get jobs from your groups. Everything after that is automatic.</span>
+    <button class="btn sm primary" id="telegram-btn" onclick="collectTelegram()">Log in to Telegram</button>
+  </div>
   <div class="card row hidden" id="submitted-bar" style="border-color:var(--accent);background:var(--accent-soft);"></div>
 
   <!-- APPLY TODAY -->
@@ -364,6 +368,8 @@ git push -u origin main</pre>
 let allJobs = [];
 let resumeData = { originals: [], improved: [], cvs: {} };
 let pollTimer = null;
+let telegramReady = false;
+let rankedAt = 0; // changes when new jobs are ranked, by any collector
 
 function toast(msg) {
   const el = document.getElementById('toast');
@@ -432,6 +438,8 @@ function updateTaskUI(t) {
         loadJobs();
         loadPdfs();
         toast(`Finished: ${s.name}`);
+        // Groups that need a login are read after the other sources, once you have signed in.
+        if (s.name.startsWith('Full Daily Pipeline') && telegramReady) collectTelegram();
       }
     }, 1500);
   }
@@ -692,6 +700,8 @@ async function updateJob(key, status) {
   return true;
 }
 
+const collectTelegram = () => postJson('/api/telegram/login_collect', {});
+
 async function launchNaukriLogin() {
   const res = await fetch('/api/naukri/login_collect', { method: 'POST' });
   const d = await res.json();
@@ -735,6 +745,12 @@ async function loadLogins() {
       ${s.auto ? '' : `<label style="font-size:11.5px;color:var(--muted);"><input type="checkbox" ${s.logged_in ? 'checked' : ''} onchange="confirmLogin('${s.id}', this.checked)"> done</label>`}
     </div>`).join('');
   document.getElementById('login-log').textContent = d.log.join('\n');
+  telegramReady = d.sites.some(s => s.id === 'telegram' && s.logged_in);
+  document.getElementById('telegram-btn').textContent = telegramReady ? 'Get Telegram jobs' : 'Log in to Telegram';
+  document.getElementById('telegram-text').textContent = telegramReady ? 'Signed in to Telegram.'
+    : 'Sign in to Telegram once to get jobs from your groups. Everything after that is automatic.';
+  if (rankedAt && d.ranked_at !== rankedAt) { loadJobs(); loadOverview(); toast('New jobs added.'); }
+  rankedAt = d.ranked_at;
 }
 
 // Opens a pre-filled Gmail compose window. Gmail keeps it as a draft; nothing is sent.
@@ -875,9 +891,7 @@ async function loadGit() {
 loadResumes().then(() => loadOverview());
 loadLogins();
 loadJobs().then(askSubmitted);
-setInterval(() => {
-  if (!document.getElementById('tab-overview').classList.contains('hidden')) loadLogins();
-}, 4000);
+setInterval(loadLogins, 4000);
 </script>
 </body>
 </html>

@@ -234,7 +234,7 @@ node career-ops\prepare-application.mjs --url "https://..." --pdf "output\your-c
 | 29 | Portal fixes: buttons work when a job has an apostrophe; look-alike websites can no longer read the profile | Done | Found by testing every tab |
 | 30 | Extension 1.5.0 **Auto-fill** (`extension/auto.js`): application forms are filled as soon as they appear, details are fetched from the portal each time (no Sync button), "Fill the rest with Claude" button on the page. On/off switch in the popup | Done | `scripts/test_autofill.mjs` 23/23. 14 live employer forms recognised without typing anything. Login-only sites (LinkedIn, Naukri) not tested. Skips sign-in, sign-up, payment and contact forms. Never submits |
 | 31 | Telegram: public channels now read the full 3 days (stopped after 5 short pages before); more Indian cities recognised (e.g. Ajmer was hidden as "outside India") | Done | Checked on live data |
-| 32 | **Collect Telegram Groups** (`scripts/telegram_group_collect.mjs`): user logs in to Telegram Web in the Job Browser, then posts and PDFs of the `telegram_groups` in `config/search.yml` are read and ranked | Needs check | Tested on a mock page; real login page opens. Not yet run on a signed-in account. Read-only, never private chats, skips protected messages |
+| 32 | **Collect Telegram Groups** (`scripts/telegram_group_collect.mjs`): user logs in to Telegram Web in the Job Browser, then posts and PDFs of the `telegram_groups` in `config/search.yml` are read and ranked | Done | Run on a signed-in account 2026-12-29: group opens and PDFs save. `qaidea` had no job posts then (a picture and interview-question PDFs, which are skipped). Pictures are not read. Read-only, never private chats, skips protected messages |
 
 ---
 
